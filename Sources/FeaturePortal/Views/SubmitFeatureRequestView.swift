@@ -1,256 +1,202 @@
 import SwiftUI
 
 struct SubmitFeatureRequestView: View {
-    // MARK: - Properties
     let model: FeaturePortalModel
+
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedField: Field?
-
     @State private var title = ""
     @State private var description = ""
     @State private var email = ""
     @State private var isSubmitting = false
     @State private var showError = false
-    @State private var errorMessage = ""
 
-    enum Field {
+    private enum Field {
         case title, description, email
     }
 
-    // MARK: - Body
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
             ScrollView {
-                VStack(spacing: .grid(5)) {
-                    // Header
-                    VStack(spacing: .grid(2)) {
-                        Image(systemName: "lightbulb.max.fill")
-                            .font(.system(size: 50))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [.featurePortalPrimary, .featurePortalSecondary],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .symbolEffect(.pulse)
-
-                        Text("Share Your Idea")
-                            .font(.title2.weight(.bold))
-
-                        Text("Help us improve by sharing your feature request")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
+                VStack(alignment: .leading, spacing: 24) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text("New request")
+                            .font(.system(.largeTitle, design: .serif).weight(.semibold))
+                            .accessibilityAddTraits(.isHeader)
+                        #if os(iOS)
+                        Spacer(minLength: 0)
+                        Button("Cancel") { dismiss() }
+                            .frame(minHeight: 44)
+                            .disabled(isSubmitting)
+                        #endif
                     }
-                    .padding(.top, .grid(4))
 
-                    // Form Fields
-                    VStack(spacing: .grid(4)) {
-                        // Title Field
-                        VStack(alignment: .leading, spacing: .grid(2)) {
-                            Label("Title", systemImage: "text.alignleft")
-                                .font(.subheadline.weight(.semibold))
-
-                            TextField("Enter a clear, concise title", text: $title)
-                                .textFieldStyle(.plain)
+                    VStack(alignment: .leading, spacing: 18) {
+                        formField("Title", note: "3–120 characters", field: .title, warning: cleanTitle.utf16.count > 120) {
+                            TextField("Give your idea a name", text: $title)
                                 #if os(iOS)
                                 .textInputAutocapitalization(.sentences)
                                 #endif
-                                .focused($focusedField, equals: .title)
-                                .padding(.grid(3))
-                                .background(Color.featurePortalCardBackground)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .strokeBorder(
-                                            focusedField == .title ? Color.featurePortalPrimary : Color.featurePortalBorder,
-                                            lineWidth: focusedField == .title ? 2 : 0.5
-                                        )
-                                )
-
-                            HStack {
-                                Text("Keep it short and descriptive")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                CharacterCounter(count: title.count, minimum: 3)
-                            }
+                                .submitLabel(.next)
+                                .onSubmit { focusedField = .description }
                         }
 
-                        // Description Field
-                        VStack(alignment: .leading, spacing: .grid(2)) {
-                            Label("Description", systemImage: "text.alignleft")
-                                .font(.subheadline.weight(.semibold))
-
-                            TextField("Describe your feature request in detail", text: $description, axis: .vertical)
-                                .textFieldStyle(.plain)
-                                .lineLimit(5...10)
+                        formField("Description", note: "10–5,000 characters", field: .description, warning: cleanDescription.utf16.count > 5_000) {
+                            TextField("What would you like to do?", text: $description, axis: .vertical)
+                                .lineLimit(4...9)
                                 #if os(iOS)
                                 .textInputAutocapitalization(.sentences)
                                 #endif
-                                .focused($focusedField, equals: .description)
-                                .padding(.grid(3))
-                                .background(Color.featurePortalCardBackground)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .strokeBorder(
-                                            focusedField == .description ? Color.featurePortalPrimary : Color.featurePortalBorder,
-                                            lineWidth: focusedField == .description ? 2 : 0.5
-                                        )
-                                )
-
-                            HStack {
-                                Text("Explain why this would be valuable")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                CharacterCounter(count: description.count, minimum: 10)
-                            }
                         }
 
-                        // Email Field
-                        VStack(alignment: .leading, spacing: .grid(2)) {
-                            Label("Contact Email", systemImage: "envelope")
-                                .font(.subheadline.weight(.semibold))
-
-                            TextField("your@email.com (optional)", text: $email)
-                                .textFieldStyle(.plain)
+                        formField("Email", note: "Optional", field: .email) {
+                            TextField("you@example.com", text: $email)
                                 #if os(iOS)
                                 .textInputAutocapitalization(.never)
                                 .keyboardType(.emailAddress)
                                 #endif
                                 .autocorrectionDisabled()
-                                .focused($focusedField, equals: .email)
-                                .padding(.grid(3))
-                                .background(Color.featurePortalCardBackground)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .strokeBorder(
-                                            focusedField == .email ? Color.featurePortalPrimary : Color.featurePortalBorder,
-                                            lineWidth: focusedField == .email ? 2 : 0.5
-                                        )
-                                )
-
-                            Text("We'll notify you when there are updates")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .textContentType(.emailAddress)
+                                .submitLabel(.done)
+                                .onSubmit { focusedField = nil }
                         }
                     }
+                    .disabled(isSubmitting)
 
-                    // Submit Button
-                    Button(action: submitRequest) {
-                        HStack(spacing: .grid(2)) {
-                            if isSubmitting {
-                                ProgressView()
-                                    .controlSize(.small)
-                            }
-                            Text(isSubmitting ? "Submitting..." : "Submit Request")
-                                .fontWeight(.semibold)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, .grid(4))
-                        .background(
-                            LinearGradient(
-                                colors: [.featurePortalPrimary, .featurePortalSecondary],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .featurePortalButtonShadow()
+                    if !emailIsValid {
+                        Label("Enter an email address with an @ sign.", systemImage: "info.circle")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-                    .featurePortalPlainButton()
-                    .disabled(!isValid || isSubmitting)
-                    .opacity(!isValid || isSubmitting ? 0.5 : 1.0)
-                    .padding(.top, .grid(2))
                 }
-                .padding(.grid(4))
+                .frame(maxWidth: 560, alignment: .leading)
+                .padding(24)
+                .frame(maxWidth: .infinity)
             }
-            .background(Color.featurePortalBackground)
-            .navigationTitle("New Feature Request")
             #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
-                    .foregroundStyle(.secondary)
+
+            Divider()
+            footer
+        }
+        .background(Color.featurePortalBackground)
+        .tint(.featurePortalPrimary)
+        .interactiveDismissDisabled(isSubmitting)
+        .alert("Couldn’t submit request", isPresented: $showError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your draft is here. Try submitting it again.")
+        }
+        #if os(macOS)
+        .onAppear { focusedField = .title }
+        #endif
+    }
+
+    private func formField<Content: View>(
+        _ label: LocalizedStringKey,
+        note: LocalizedStringKey,
+        field: Field,
+        warning: Bool = false,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(label).font(.headline)
+                    Spacer()
+                    Text(note).font(.caption).foregroundStyle(warning ? Color.featurePortalRed : .secondary)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label).font(.headline)
+                    Text(note).font(.caption).foregroundStyle(warning ? Color.featurePortalRed : .secondary)
                 }
             }
-            .alert("Error", isPresented: $showError) {
-                Button("OK") { }
-            } message: {
-                Text(errorMessage)
-            }
+            .accessibilityHidden(true)
+
+            content()
+                .font(.body)
+                .textFieldStyle(.plain)
+                .focused($focusedField, equals: field)
+                .padding(12)
+                .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                .background(Color.featurePortalCardBackground, in: .rect(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(focusedField == field ? Color.featurePortalPrimary : .featurePortalBorder,
+                                      lineWidth: focusedField == field ? 1.5 : 1)
+                        .allowsHitTesting(false)
+                }
+                .accessibilityLabel(Text(label))
+                .accessibilityHint(Text(note))
         }
     }
 
-    // MARK: - Private Methods
-    private var isValid: Bool {
-        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedDescription = description.trimmingCharacters(in: .whitespacesAndNewlines)
+    private var footer: some View {
+        HStack(spacing: 12) {
+            #if os(macOS)
+            Spacer()
+            Button("Cancel") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .disabled(isSubmitting)
+            #endif
 
-        return trimmedTitle.count >= 3 &&
-               trimmedDescription.count >= 10 &&
-               (email.isEmpty || email.contains("@"))
+            Button(action: submitRequest) {
+                HStack(spacing: 8) {
+                    if isSubmitting {
+                        ProgressView().controlSize(.small)
+                        Text("Submitting…")
+                    } else {
+                        Label("Submit request", systemImage: "arrow.up.circle.fill")
+                    }
+                }
+                .font(.headline)
+                #if os(iOS)
+                .frame(maxWidth: .infinity, minHeight: 32)
+                #endif
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.featurePortalActionFill)
+            .buttonBorderShape(.roundedRectangle(radius: 12))
+            .controlSize(.large)
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(!isValid || isSubmitting)
+        }
+        .frame(maxWidth: 560)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(Color.featurePortalCardBackground)
+    }
+
+    private var cleanTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var cleanDescription: String { description.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var cleanEmail: String { email.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var emailIsValid: Bool { cleanEmail.isEmpty || cleanEmail.contains("@") }
+    private var isValid: Bool {
+        cleanTitle.count >= 3 && cleanTitle.utf16.count <= 120 &&
+        cleanDescription.count >= 10 && cleanDescription.utf16.count <= 5_000 && emailIsValid
     }
 
     private func submitRequest() {
-        let request = FeatureWishRequest(
-            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-            description: description.trimmingCharacters(in: .whitespacesAndNewlines),
-            authorEmail: email.isEmpty ? nil : email.trimmingCharacters(in: .whitespacesAndNewlines)
-        )
-
+        guard isValid, !isSubmitting else { return }
+        let request = FeatureWishRequest(title: cleanTitle, description: cleanDescription,
+                                         authorEmail: cleanEmail.isEmpty ? nil : cleanEmail)
         isSubmitting = true
-
+        focusedField = nil
         Task {
+            defer { isSubmitting = false }
             do {
                 try await model.submitFeatureRequest(request)
                 dismiss()
             } catch {
-                errorMessage = error.localizedDescription
+                FeaturePortalLog.ui.error("Request submission failed")
                 showError = true
-                isSubmitting = false
             }
         }
-    }
-}
-
-// MARK: - Character Counter
-private struct CharacterCounter: View {
-    let count: Int
-    let minimum: Int
-
-    var body: some View {
-        HStack(spacing: .grid(1)) {
-            if count >= minimum {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.caption)
-                    .foregroundStyle(Color.featurePortalGreen)
-            } else {
-                Image(systemName: "exclamationmark.circle.fill")
-                    .font(.caption)
-                    .foregroundStyle(Color.featurePortalOrange)
-            }
-
-            Text("\(count)/\(minimum)")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(count >= minimum ? Color.featurePortalGreen : Color.featurePortalOrange)
-        }
-        .padding(.horizontal, .grid(2))
-        .padding(.vertical, .grid(1))
-        .background((count >= minimum ? Color.featurePortalGreen : Color.featurePortalOrange).opacity(0.1))
-        .clipShape(Capsule())
     }
 }
 
 #Preview {
-    SubmitFeatureRequestView(model: FeaturePortalModel())
+    SubmitFeatureRequestView(model: FeaturePortalModel(useMockData: true))
 }

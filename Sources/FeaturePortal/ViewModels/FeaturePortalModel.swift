@@ -19,8 +19,17 @@ public enum SortOption: String, CaseIterable {
 public final class FeaturePortalModel {
     // MARK: - Properties
     private var allFeatureRequests: [FeatureWishResponse] = []
+    var roadmapRequests: [FeatureWishResponse] {
+        SortOption.topVoted.sort(allFeatureRequests.filter { FeatureStatus.roadmapOrder.contains($0.status) })
+    }
+
+    func request(withID id: String) -> FeatureWishResponse? {
+        allFeatureRequests.first { $0.id == id }
+    }
+
     private(set) var featureRequests: [FeatureWishResponse] = []
-    private(set) var isLoading = false
+    private var activeOperations = 0
+    var isLoading: Bool { activeOperations > 0 }
     private(set) var error: Error?
 
     var sortOption: SortOption = .newest {
@@ -89,21 +98,20 @@ public final class FeaturePortalModel {
     
     // MARK: - Public Methods
     public func submitFeatureRequest(_ request: FeatureWishRequest) async throws {
-        isLoading = true
-        defer { isLoading = false }
+        activeOperations += 1
+        defer { activeOperations -= 1 }
 
         let newRequest = try await api.submitFeatureRequest(request)
 
-        // Automatically upvote the newly created request
-        let upvotedRequest = try await api.toggleVote(for: newRequest.id)
-
-        // Track vote timestamp
-        var timestamps = voteTimestamps
-        timestamps[upvotedRequest.id] = Date()
-        voteTimestamps = timestamps
-
-        allFeatureRequests.append(upvotedRequest)
+        allFeatureRequests.append(newRequest)
         applyFiltersAndSort()
+
+        // Once the idea is saved the composer can close, even if its initial vote fails.
+        do {
+            try await toggleVote(for: newRequest)
+        } catch {
+            FeaturePortalLog.ui.error("Could not apply initial vote")
+        }
     }
     
     public func canUndoVote(for request: FeatureWishResponse) -> Bool {
@@ -128,8 +136,8 @@ public final class FeaturePortalModel {
     }
 
     public func toggleVote(for request: FeatureWishResponse) async throws {
-        isLoading = true
-        defer { isLoading = false }
+        activeOperations += 1
+        defer { activeOperations -= 1 }
 
         let updatedRequest = try await api.toggleVote(for: request.id)
 
@@ -154,15 +162,26 @@ public final class FeaturePortalModel {
     
     public func addComment(_ comment: String, to request: FeatureWishResponse) async throws -> FeatureWishComment {
         let commentRequest = CommentRequest(body: comment)
-        return try await api.addComment(commentRequest, to: request.id)
+        let posted = try await api.addComment(commentRequest, to: request.id)
+        if let index = allFeatureRequests.firstIndex(where: { $0.id == request.id }) {
+            allFeatureRequests[index].commentCount += 1
+            applyFiltersAndSort()
+        }
+        return posted
     }
     
     public func loadFeatureRequests() async throws {
-        isLoading = true
-        defer { isLoading = false }
+        activeOperations += 1
+        defer { activeOperations -= 1 }
 
-        allFeatureRequests = try await api.fetchFeatureRequests()
-        applyFiltersAndSort()
+        do {
+            allFeatureRequests = try await api.fetchFeatureRequests()
+            self.error = nil
+            applyFiltersAndSort()
+        } catch {
+            if !Task.isCancelled { self.error = error }
+            throw error
+        }
     }
 
     private func applyFiltersAndSort() {
@@ -190,8 +209,8 @@ public final class FeaturePortalModel {
     }
     
     public func fetchComments(for request: FeatureWishResponse) async throws -> [FeatureWishComment] {
-        isLoading = true
-        defer { isLoading = false }
+        activeOperations += 1
+        defer { activeOperations -= 1 }
 
         return try await api.fetchComments(for: request.id)
     }

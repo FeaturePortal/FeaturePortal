@@ -1,68 +1,83 @@
 import Foundation
 
 actor MockAPIClient: APIClientProtocol {
-    private var featureRequests: [FeatureWishResponse] = [
-        FeatureWishResponse(
-            title: "Dark Mode Support",
-            description: "Add support for dark mode throughout the application for better visibility in low-light conditions.",
-            upvoteCount: 42,
-            commentCount: 2,
-            upvotedByCurrentUser: true,
-            tags: [
-                Tag(name: "UI", color: .blue),
-                Tag(name: "Enhancement", color: .green)
-            ],
-            status: .inProgress
-        ),
-        FeatureWishResponse(
-            title: "Offline Mode",
-            description: "Allow users to continue working when internet connection is unavailable.",
-            upvoteCount: 28,
-            commentCount: 0,
-            upvotedByCurrentUser: false,
-            tags: [
-                Tag(name: "Feature", color: .purple)
-            ],
-            status: .approved
-        ),
-        FeatureWishResponse(
-            title: "Export to PDF",
-            description: "Add the ability to export data to PDF format for easy sharing and printing.",
-            upvoteCount: 15,
-            commentCount: 0,
-            upvotedByCurrentUser: true,
-            tags: [
-                Tag(name: "Export", color: .orange),
-                Tag(name: "Feature", color: .purple)
-            ],
-            status: .completed
-        ),
-        FeatureWishResponse(
-            title: "Custom Themes",
-            description: "Allow users to customize the app's color scheme and theme.",
-            upvoteCount: 35,
-            commentCount: 1,
-            upvotedByCurrentUser: false,
-            tags: [
-                Tag(name: "UI", color: .blue)
-            ],
-            status: .approved
-        ),
-        FeatureWishResponse(
-            title: "Push Notifications",
-            description: "Send push notifications for important updates and reminders.",
-            upvoteCount: 22,
-            commentCount: 0,
-            upvotedByCurrentUser: false,
-            tags: [
-                Tag(name: "Feature", color: .purple)
-            ],
-            status: .pending
-        )
-    ]
-    
-    private var mockComments: [String: [FeatureWishComment]] = [:]
-    
+    private var featureRequests: [FeatureWishResponse]
+    private var mockComments: [String: [FeatureWishComment]]
+
+    init() {
+        let now = Date().timeIntervalSince1970
+        let interface = Tag(name: "Interface", color: .blue)
+        let feature = Tag(name: "Feature", color: .purple)
+        featureRequests = [
+            FeatureWishResponse(
+                title: "Dark Mode Support",
+                description: "Add support for dark mode throughout the application for better visibility in low-light conditions.",
+                upvoteCount: 42,
+                commentCount: 2,
+                createdAt: now - 86_400,
+                upvotedByCurrentUser: true,
+                tags: [
+                    interface,
+                    Tag(name: "Enhancement", color: .green)
+                ],
+                status: .inProgress
+            ),
+            FeatureWishResponse(
+                title: "Offline Mode",
+                description: "Allow users to continue working when internet connection is unavailable.",
+                upvoteCount: 28,
+                commentCount: 0,
+                createdAt: now - 2 * 86_400,
+                upvotedByCurrentUser: false,
+                tags: [
+                    feature
+                ],
+                status: .approved
+            ),
+            FeatureWishResponse(
+                title: "Export to PDF",
+                description: "Add the ability to export data to PDF format for easy sharing and printing.",
+                upvoteCount: 15,
+                commentCount: 0,
+                createdAt: now - 4 * 86_400,
+                upvotedByCurrentUser: true,
+                tags: [
+                    Tag(name: "Export", color: .orange),
+                    feature
+                ],
+                status: .completed
+            ),
+            FeatureWishResponse(
+                title: "Custom Themes",
+                description: "Allow users to customize the app's color scheme and theme.",
+                upvoteCount: 35,
+                commentCount: 0,
+                createdAt: now - 6 * 86_400,
+                upvotedByCurrentUser: false,
+                tags: [
+                    interface
+                ],
+                status: .approved
+            ),
+            FeatureWishResponse(
+                title: "Push Notifications",
+                description: "Send push notifications for important updates and reminders.",
+                upvoteCount: 22,
+                commentCount: 0,
+                createdAt: now - 8 * 86_400,
+                upvotedByCurrentUser: false,
+                tags: [
+                    feature
+                ],
+                status: .pending
+            )
+        ]
+        mockComments = [featureRequests[0].id: [
+            FeatureWishComment(body: "I use the app in the evening and would love this.", createdAt: now - 7200),
+            FeatureWishComment(body: "We’re testing the new colors in both appearances.", isByAdmin: true, createdAt: now - 3600)
+        ]]
+    }
+
     func fetchFeatureRequests() async throws -> [FeatureWishResponse] {
         featureRequests
     }
@@ -73,7 +88,7 @@ actor MockAPIClient: APIClientProtocol {
             description: input.description,
             upvoteCount: 0,
             commentCount: 0,
-            createdAt: .init(),
+            createdAt: Date().timeIntervalSince1970,
             upvotedByCurrentUser: false
         )
         featureRequests.append(newRequest)
@@ -92,7 +107,7 @@ actor MockAPIClient: APIClientProtocol {
             description: request.description,
             upvoteCount: request.upvotedByCurrentUser ? request.upvoteCount - 1 : request.upvoteCount + 1,
             commentCount: request.commentCount,
-            createdAt: .init(),
+            createdAt: request.createdAt,
             upvotedByCurrentUser: !request.upvotedByCurrentUser,
             tags: request.tags,
             status: request.status
@@ -109,10 +124,11 @@ actor MockAPIClient: APIClientProtocol {
             createdAt: Date().timeIntervalSince1970
         )
         
-        // Update the mock comments array if needed
-        var comments = mockComments[requestId] ?? []
-        comments.append(newComment)
-        mockComments[requestId] = comments
+        guard let index = featureRequests.firstIndex(where: { $0.id == requestId }) else {
+            throw APIError.invalidResponse
+        }
+        mockComments[requestId, default: []].append(newComment)
+        featureRequests[index].commentCount += 1
         
         return newComment
     }

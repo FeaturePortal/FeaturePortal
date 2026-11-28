@@ -5,64 +5,28 @@ struct TagView: View {
     var size: TagSize = .medium
 
     var body: some View {
-        HStack(spacing: size.spacing) {
+        HStack(spacing: 5) {
             Circle()
                 .fill(tag.color.color)
-                .frame(width: size.dotSize, height: size.dotSize)
+                .frame(width: 5, height: 5)
+                .accessibilityHidden(true)
 
             Text(tag.name)
                 .font(size.font)
-                .fontWeight(.medium)
-                .foregroundStyle(tag.color.color)
+                .foregroundStyle(Color.featurePortalMutedInk)
         }
-        .padding(.horizontal, size.horizontalPadding)
-        .padding(.vertical, size.verticalPadding)
-        .background(tag.color.lightColor)
-        .clipShape(Capsule())
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
     }
 
     enum TagSize {
-        case small
-        case medium
-        case large
+        case small, medium, large
 
         var font: Font {
             switch self {
             case .small: return .caption2
             case .medium: return .caption
             case .large: return .subheadline
-            }
-        }
-
-        var horizontalPadding: CGFloat {
-            switch self {
-            case .small: return .grid(2)
-            case .medium: return .grid(2)
-            case .large: return .grid(3)
-            }
-        }
-
-        var verticalPadding: CGFloat {
-            switch self {
-            case .small: return .grid(1)
-            case .medium: return .grid(1)
-            case .large: return .grid(2)
-            }
-        }
-
-        var dotSize: CGFloat {
-            switch self {
-            case .small: return 4
-            case .medium: return 6
-            case .large: return 8
-            }
-        }
-
-        var spacing: CGFloat {
-            switch self {
-            case .small: return .grid(1)
-            case .medium: return .grid(1)
-            case .large: return .grid(2)
             }
         }
     }

@@ -1,30 +1,19 @@
-//
-//  ContentView.swift
-//  Demo
-//
-//  Created by Tihomir Videnov on 23.11.24.
-//
-
 import SwiftUI
 import FeaturePortal
 
 struct ContentView: View {
-    var body: some View {
-        TabView {
-            FeaturePortal.FeatureListView()
-                .featurePrompt()
-                .tabItem {
-                    Label("Portal", systemImage: "list.bullet")
-                }
+    @State private var sampleModel: FeaturePortalModel?
 
-            MascotPreviewScreen()
-                .tabItem {
-                    Label("Mascot", systemImage: "lightbulb.fill")
-                }
-        }
+    init(useSampleData: Bool = ProcessInfo.processInfo.arguments.contains("--sample-data")) {
+        _sampleModel = State(initialValue: useSampleData ? FeaturePortalModel(useMockData: true) : nil)
+    }
+
+    var body: some View {
+        PromptPreviewScreen()
+            .environment(sampleModel)
     }
 }
 
 #Preview {
-    ContentView()
+    ContentView(useSampleData: true)
 }

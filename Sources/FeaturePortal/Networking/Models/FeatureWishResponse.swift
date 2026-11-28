@@ -7,6 +7,8 @@ public enum FeatureStatus: String, Codable, CaseIterable, Sendable {
     case completed = "completed"
     case rejected = "rejected"
 
+    static let roadmapOrder: [Self] = [.inProgress, .approved, .completed]
+
     var displayName: String {
         switch self {
         case .pending: return "Pending"
@@ -20,8 +22,8 @@ public enum FeatureStatus: String, Codable, CaseIterable, Sendable {
     var icon: String {
         switch self {
         case .pending: return "clock"
-        case .approved: return "checkmark.circle"
-        case .inProgress: return "hammer"
+        case .approved: return "circle.dashed"
+        case .inProgress: return "circle.lefthalf.filled"
         case .completed: return "checkmark.circle.fill"
         case .rejected: return "xmark.circle"
         }
@@ -33,7 +35,7 @@ public struct FeatureWishResponse: Identifiable, Codable, Hashable, Sendable {
     public let title: String
     public let description: String
     public let upvoteCount: Int
-    public let commentCount: Int
+    public internal(set) var commentCount: Int
     public let createdAt: TimeInterval
     public let upvotedByCurrentUser: Bool
     public var tags: [Tag]

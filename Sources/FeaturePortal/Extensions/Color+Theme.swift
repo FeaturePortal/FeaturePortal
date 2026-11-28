@@ -1,31 +1,52 @@
 import SwiftUI
 
+#if os(macOS)
+import AppKit
+private typealias PortalPlatformColor = NSColor
+#else
+import UIKit
+private typealias PortalPlatformColor = UIColor
+#endif
+
+private extension PortalPlatformColor {
+    convenience init(portalRGB rgb: UInt32) {
+        self.init(
+            red: CGFloat((rgb >> 16) & 255) / 255,
+            green: CGFloat((rgb >> 8) & 255) / 255,
+            blue: CGFloat(rgb & 255) / 255,
+            alpha: 1
+        )
+    }
+}
+
+private extension Color {
+    static func portalColor(light: UInt32, dark: UInt32) -> Color {
+        #if os(macOS)
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return NSColor(portalRGB: isDark ? dark : light)
+        })
+        #else
+        Color(uiColor: UIColor { traits in
+            UIColor(portalRGB: traits.userInterfaceStyle == .dark ? dark : light)
+        })
+        #endif
+    }
+}
+
 public extension Color {
-    // MARK: - Primary Colors
-    static let featurePortalPrimary = Color(red: 0.231, green: 0.510, blue: 0.965) // #3B82F6
-    static let featurePortalSecondary = Color(red: 0.549, green: 0.318, blue: 0.969) // #8C51F7
+    static let featurePortalPrimary = portalColor(light: 0x126053, dark: 0x8EDBC4)
+    static let featurePortalSecondary = portalColor(light: 0x3C756B, dark: 0xB3E5D3)
 
-    // MARK: - Accent Colors
-    static let featurePortalOrange = Color(red: 0.976, green: 0.549, blue: 0.184) // #F98B2F
-    static let featurePortalBlue = Color(red: 0.055, green: 0.647, blue: 0.914) // #0EA5E9
-    static let featurePortalGreen = Color(red: 0.133, green: 0.698, blue: 0.298) // #22C55E
-    static let featurePortalRed = Color(red: 0.937, green: 0.267, blue: 0.267) // #EF4444
-    static let featurePortalPurple = Color(red: 0.651, green: 0.318, blue: 0.925) // #A651EC
+    static let featurePortalOrange = portalColor(light: 0x925319, dark: 0xF3BA82)
+    static let featurePortalBlue = portalColor(light: 0x345D8B, dark: 0xA4C8F1)
+    static let featurePortalGreen = portalColor(light: 0x326345, dark: 0xA1DAAD)
+    static let featurePortalRed = portalColor(light: 0xA04441, dark: 0xF4AAA4)
+    static let featurePortalPurple = portalColor(light: 0x715588, dark: 0xD5B7E9)
 
-    // MARK: - Surface Colors
-    #if os(iOS)
-    static let featurePortalCardBackground = Color(uiColor: .secondarySystemGroupedBackground)
-    static let featurePortalBackground = Color(uiColor: .systemGroupedBackground)
-    static let featurePortalBorder = Color(uiColor: .separator)
-    #elseif os(macOS)
-    static let featurePortalCardBackground = Color(nsColor: .controlBackgroundColor)
-    static let featurePortalBackground = Color(nsColor: .windowBackgroundColor)
-    static let featurePortalBorder = Color(nsColor: .separatorColor)
-    #else
-    static let featurePortalCardBackground = Color.gray.opacity(0.1)
-    static let featurePortalBackground = Color.gray.opacity(0.05)
-    static let featurePortalBorder = Color.gray.opacity(0.2)
-    #endif
+    static let featurePortalBackground = portalColor(light: 0xF5F5EF, dark: 0x141916)
+    static let featurePortalCardBackground = portalColor(light: 0xFFFEFA, dark: 0x202622)
+    static let featurePortalBorder = portalColor(light: 0xD9DDD4, dark: 0x404A43)
 
     // MARK: - Tag Colors
     enum TagColor: String, CaseIterable {
@@ -69,5 +90,22 @@ public extension View {
             x: 0,
             y: 2
         )
+    }
+}
+
+
+extension Color {
+    static let featurePortalMutedInk = portalColor(light: 0x56615C, dark: 0xBAC5BD)
+    static let featurePortalActionFill = Color(red: 0.07, green: 0.34, blue: 0.29)
+}
+
+extension View {
+    func featurePortalCard() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return background(Color.featurePortalCardBackground, in: shape)
+            .overlay {
+                shape.strokeBorder(Color.featurePortalBorder, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
     }
 }

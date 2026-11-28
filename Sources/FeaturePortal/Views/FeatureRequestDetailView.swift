@@ -1,355 +1,367 @@
 import SwiftUI
 
 struct FeatureRequestDetailView: View {
-    // MARK: - Properties
     let model: FeaturePortalModel
     let request: FeatureWishResponse
-    
-    @State private var newComment = ""
-    @State private var isSubmittingComment = false
-    @State private var showError = false
-    @State private var errorMessage = ""
+
     @State private var comments: [FeatureWishComment] = []
-    @State private var isLoadingComments = false
-    @State private var showVoteAlert = false
-    
-    // MARK: - Body
+    @State private var isLoadingComments = true
+    @State private var commentsFailed = false
+    @State private var draft = ""
+    @State private var isPosting = false
+    @State private var isVoting = false
+    @State private var notice: Notice?
+    @FocusState private var commentFocused: Bool
+
+    private var currentRequest: FeatureWishResponse {
+        model.request(withID: request.id) ?? request
+    }
+
     var body: some View {
         ScrollView {
-            VStack(spacing: .grid(4)) {
-                // Header Section
-                VStack(alignment: .leading, spacing: .grid(4)) {
-                    HStack {
-                        Text(request.title)
-                            .font(.title.bold())
-                            .foregroundStyle(.primary)
-
-                        Spacer()
-
-                        StatusBadge(status: request.status)
-                    }
-
-                    // Tags
-                    if !request.tags.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: .grid(2)) {
-                                ForEach(request.tags) { tag in
-                                    TagView(tag: tag, size: .medium)
-                                }
-                            }
-                        }
-                    }
-
-                    Text(request.description)
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .lineSpacing(4)
-
-                    HStack(spacing: .grid(4)) {
-                        HStack(spacing: .grid(1)) {
-                            Image(systemName: "clock.fill")
-                                .font(.caption)
-                            Text(Date(timeIntervalSince1970: request.createdAt), style: .relative)
-                                .font(.caption)
-                        }
-                        .foregroundStyle(.secondary)
-
-                        Divider()
-                            .frame(height: 12)
-
-                        HStack(spacing: .grid(1)) {
-                            Image(systemName: "bubble.left.fill")
-                                .font(.caption)
-                            Text("\(request.commentCount)")
-                                .font(.caption.weight(.medium))
-                        }
-                        .foregroundStyle(Color.featurePortalBlue)
-
-                        Spacer()
-
-                        VStack(spacing: .grid(1)) {
-                            VoteButton(
-                                votes: request.upvoteCount,
-                                isVoted: request.upvotedByCurrentUser
-                            ) {
-                                if request.upvotedByCurrentUser && !model.canUndoVote(for: request) {
-                                    showVoteAlert = true
-                                } else {
-                                    Task { @MainActor in
-                                        try? await model.toggleVote(for: request)
-                                    }
-                                }
-                            }
-
-                            if request.upvotedByCurrentUser, let remaining = model.remainingUndoTime(for: request) {
-                                Text("Undo: \(formatTime(remaining))")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-                .padding(.grid(4))
-                .background(Color.featurePortalCardBackground)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .strokeBorder(Color.featurePortalBorder.opacity(0.5), lineWidth: 0.5)
-                )
-
-                // Comments Section
-                VStack(alignment: .leading, spacing: .grid(4)) {
-                    HStack {
-                        Label("Comments", systemImage: "bubble.left.and.bubble.right.fill")
-                            .font(.title3.weight(.semibold))
-                        Spacer()
-                        Text("\(comments.count)")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, .grid(2))
-                            .padding(.vertical, .grid(1))
-                            .background(Color.secondary.opacity(0.1))
-                            .clipShape(Capsule())
-                    }
-
-                    if isLoadingComments {
-                        HStack {
-                            Spacer()
-                            VStack(spacing: .grid(2)) {
-                                ProgressView()
-                                Text("Loading comments...")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                        }
-                        .padding(.grid(8))
-                    } else if comments.isEmpty {
-                        VStack(spacing: .grid(3)) {
-                            Image(systemName: "bubble.left")
-                                .font(.system(size: 40))
-                                .foregroundStyle(.secondary.opacity(0.5))
-
-                            Text("No comments yet")
-                                .font(.subheadline.weight(.medium))
-
-                            Text("Be the first to share your thoughts!")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.grid(8))
-                    } else {
-                        LazyVStack(spacing: .grid(3)) {
-                            ForEach(comments) { comment in
-                                CommentView(comment: comment)
-                            }
-                        }
-                    }
-
-                    // New Comment Section
-                    VStack(alignment: .leading, spacing: .grid(3)) {
-                        Text("Add a comment")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
-
-                        TextField("Share your thoughts...", text: $newComment, axis: .vertical)
-                            .textFieldStyle(.plain)
-                            .lineLimit(3...6)
-                            #if os(iOS)
-                            .textInputAutocapitalization(.sentences)
-                            #endif
-                            .padding(.grid(3))
-                            .background(Color.featurePortalCardBackground)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .strokeBorder(Color.featurePortalBorder, lineWidth: 0.5)
-                            )
-
-                        Button(action: submitComment) {
-                            HStack(spacing: .grid(2)) {
-                                if isSubmittingComment {
-                                    ProgressView()
-                                        .controlSize(.small)
-                                }
-                                Text(isSubmittingComment ? "Posting..." : "Post Comment")
-                                    .fontWeight(.semibold)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, .grid(3))
-                            .background(
-                                LinearGradient(
-                                    colors: [.featurePortalPrimary, .featurePortalSecondary],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .foregroundColor(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                            .featurePortalButtonShadow()
-                        }
-                        .featurePortalPlainButton()
-                        .disabled(newComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSubmittingComment)
-                        .opacity(newComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSubmittingComment ? 0.5 : 1.0)
-                    }
-                    .padding(.grid(4))
-                    .background(Color.featurePortalCardBackground.opacity(0.5))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
+            VStack(alignment: .leading, spacing: 28) {
+                requestHeader
+                Divider()
+                discussion
             }
-            .padding(.grid(4))
+            .frame(maxWidth: 640, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 24)
+            .frame(maxWidth: .infinity)
         }
         .background(Color.featurePortalBackground)
+        .tint(.featurePortalPrimary)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar(.hidden, for: .tabBar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                Divider()
+                mobileComposer
+            }
+            .background(Color.featurePortalCardBackground)
+        }
         #endif
-        .alert("Error", isPresented: $showError) {
-            Button("OK") { }
-        } message: {
-            Text(errorMessage)
+        .alert(item: $notice) { notice in
+            Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("OK")))
         }
-        .alert("Vote is permanent", isPresented: $showVoteAlert) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text("You can only undo your vote within 5 minutes of voting. This vote is now permanent.")
-        }
-        .task {
-            // Track view for analytics
+        .task(id: request.id) {
             model.trackView(for: request)
-            // Load comments
             await loadComments()
         }
     }
-    
-    // MARK: - Private Methods
-    private func formatTime(_ seconds: TimeInterval) -> String {
-        let minutes = Int(seconds) / 60
-        let secs = Int(seconds) % 60
-        return String(format: "%d:%02d", minutes, secs)
+
+    private var requestHeader: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            StatusBadge(status: currentRequest.status)
+
+            Text(currentRequest.title)
+                .font(.system(.largeTitle, design: .serif).weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .textSelection(.enabled)
+
+            Text(currentRequest.description)
+                .font(.body)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+
+            if !currentRequest.tags.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(currentRequest.tags) { tag in TagView(tag: tag) }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    submittedDate
+                    Spacer(minLength: 12)
+                    vote
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    submittedDate
+                    vote
+                }
+            }
+        }
+    }
+
+    private var submittedDate: some View {
+        let date = Date(timeIntervalSince1970: currentRequest.createdAt)
+        return Label {
+            Text(date, format: .dateTime.month(.abbreviated).day().year())
+        } icon: {
+            Image(systemName: "calendar")
+        }
+        .foregroundStyle(Color.featurePortalMutedInk)
+        .font(.subheadline)
+        .accessibilityLabel(Text("Submitted \(date.formatted(date: .long, time: .omitted))"))
+    }
+
+    private var vote: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            VoteButton(votes: currentRequest.upvoteCount, isVoted: currentRequest.upvotedByCurrentUser,
+                       onVote: toggleVote)
+                .disabled(isVoting)
+
+            if let remaining = model.remainingUndoTime(for: currentRequest) {
+                let deadline = Date.now.addingTimeInterval(remaining)
+                TimelineView(.explicit([.now, deadline])) { context in
+                    if context.date < deadline {
+                        Text("Undo by \(deadline.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption)
+                            .foregroundStyle(Color.featurePortalMutedInk)
+                    }
+                }
+            }
+        }
+    }
+
+    private var discussion: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Discussion")
+                    .font(.title2.weight(.semibold))
+                if !isLoadingComments && !commentsFailed && !comments.isEmpty {
+                    Text(comments.count, format: .number)
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(Color.featurePortalMutedInk)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+
+            if isLoadingComments {
+                ProgressView("Loading comments…")
+                    .controlSize(.small)
+            } else if commentsFailed {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Couldn’t load comments.").foregroundStyle(Color.featurePortalMutedInk)
+                    Button("Try again") { Task { await loadComments() } }
+                        .disabled(isPosting)
+                }
+            } else if comments.isEmpty {
+                Text("No comments yet.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.featurePortalMutedInk)
+            }
+
+            if !comments.isEmpty {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(comments) { comment in
+                        if comment.id != comments.first?.id { Divider() }
+                        CommentView(comment: comment)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .featurePortalCard()
+            }
+
+            #if os(macOS)
+            VStack(alignment: .leading, spacing: 12) {
+                commentField
+                HStack {
+                    lengthWarning
+                    Spacer()
+                    postButton
+                }
+            }
+            .padding(16)
+            .featurePortalCard()
+            #endif
+        }
+    }
+
+    #if os(iOS)
+    private var mobileComposer: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .bottom, spacing: 8) {
+                commentField
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 44)
+                    .background(Color.featurePortalBackground, in: .rect(cornerRadius: 14))
+                postButton
+                    .labelStyle(.iconOnly)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.large)
+            }
+            lengthWarning
+        }
+        .frame(maxWidth: 640)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+    #endif
+
+    private var commentField: some View {
+        TextField("Add a comment…", text: $draft, axis: .vertical)
+            .font(.body)
+            .textFieldStyle(.plain)
+            .focused($commentFocused)
+            .disabled(isPosting)
+            #if os(iOS)
+            .lineLimit(1...4)
+            .textInputAutocapitalization(.sentences)
+            #else
+            .lineLimit(2...7)
+            #endif
+            .accessibilityLabel("Add a comment")
+    }
+
+    @ViewBuilder private var lengthWarning: some View {
+        if trimmedDraft.utf16.count > 5_000 {
+            Text("5,000 character limit")
+                .font(.caption)
+                .foregroundStyle(Color.featurePortalRed)
+        }
+    }
+
+    private var postButton: some View {
+        Button(action: postComment) {
+            if isPosting {
+                ProgressView().controlSize(.small)
+            } else {
+                Label("Post comment", systemImage: "arrow.up")
+            }
+        }
+        .accessibilityLabel(isPosting ? "Posting comment" : "Post comment")
+        .buttonStyle(.borderedProminent)
+        .tint(.featurePortalActionFill)
+        .keyboardShortcut(.return, modifiers: .command)
+        .disabled(!canPost)
+    }
+
+    private var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var canPost: Bool {
+        !trimmedDraft.isEmpty && trimmedDraft.utf16.count <= 5_000 && !isPosting && !isLoadingComments
     }
 
     private func loadComments() async {
-        guard request.commentCount > 0 else { return }
-        
         isLoadingComments = true
         defer { isLoadingComments = false }
-        
         do {
             comments = try await model.fetchComments(for: request)
+            commentsFailed = false
         } catch {
-            errorMessage = error.localizedDescription
-            showError = true
+            if !Task.isCancelled { commentsFailed = true }
         }
     }
-    
-    private func submitComment() {
-        let trimmedComment = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedComment.isEmpty else { return }
-        
-        isSubmittingComment = true
-        
-        Task { @MainActor in
+
+    private func toggleVote() {
+        guard !isVoting else { return }
+        let target = currentRequest
+        if target.upvotedByCurrentUser && !model.canUndoVote(for: target) {
+            notice = .permanentVote
+            return
+        }
+        isVoting = true
+        Task {
+            defer { isVoting = false }
             do {
-                let newComment = try await model.addComment(trimmedComment, to: request)
-                self.newComment = "" // Clear the input
-                comments.append(newComment) // Add the new comment to the list
+                try await model.toggleVote(for: target)
             } catch {
-                print("Comment submission error: \(error)")
-                errorMessage = "Failed to submit comment"
-                showError = true
+                FeaturePortalLog.ui.error("Vote toggle failed")
+                notice = .voteFailed
             }
-            isSubmittingComment = false
+        }
+    }
+
+    private func postComment() {
+        guard canPost else { return }
+        let body = trimmedDraft
+        isPosting = true
+        Task {
+            defer { isPosting = false }
+            do {
+                let posted = try await model.addComment(body, to: request)
+                comments.append(posted)
+                draft = ""
+                commentFocused = false
+            } catch {
+                FeaturePortalLog.ui.error("Comment submission failed")
+                notice = .postFailed
+            }
+        }
+    }
+
+    private enum Notice: String, Identifiable {
+        case permanentVote, voteFailed, postFailed
+        var id: Self { self }
+        var title: LocalizedStringKey {
+            switch self {
+            case .permanentVote: "Vote is permanent"
+            case .voteFailed: "Couldn’t update vote"
+            case .postFailed: "Couldn’t post comment"
+            }
+        }
+        var message: LocalizedStringKey {
+            switch self {
+            case .permanentVote: "You can undo a vote for five minutes after voting."
+            case .voteFailed: "Try again in a moment."
+            case .postFailed: "Your comment is still in the editor. Try posting it again."
+            }
         }
     }
 }
 
-// MARK: - Comment View
 private struct CommentView: View {
     let comment: FeatureWishComment
 
     var body: some View {
-        VStack(alignment: .leading, spacing: .grid(3)) {
-            HStack(spacing: .grid(2)) {
-                HStack(spacing: .grid(1)) {
-                    Image(systemName: comment.isByAdmin ? "checkmark.seal.fill" : "person.circle.fill")
-                        .font(.caption)
-                    Text(comment.isByAdmin ? "Team" : "User")
-                        .font(.caption.weight(.semibold))
+        VStack(alignment: .leading, spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    author
+                    Spacer()
+                    date
                 }
-                .foregroundStyle(comment.isByAdmin ? Color.featurePortalBlue : .secondary)
-                .padding(.horizontal, .grid(2))
-                .padding(.vertical, .grid(1))
-                .background(
-                    comment.isByAdmin ?
-                        Color.featurePortalBlue.opacity(0.12) :
-                        Color.secondary.opacity(0.08)
-                )
-                .clipShape(Capsule())
-
-                Spacer()
-
-                HStack(spacing: .grid(1)) {
-                    Image(systemName: "clock")
-                        .font(.caption2)
-                    Text(Date(timeIntervalSince1970: comment.createdAt), style: .relative)
-                        .font(.caption)
+                VStack(alignment: .leading, spacing: 4) {
+                    author
+                    date
                 }
-                .foregroundStyle(.secondary)
             }
 
             Text(comment.body)
                 .font(.body)
-                .foregroundStyle(.primary)
-                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
         }
-        .padding(.grid(4))
-        .background(Color.featurePortalCardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(
-                    comment.isByAdmin ?
-                        Color.featurePortalBlue.opacity(0.3) :
-                        Color.featurePortalBorder.opacity(0.5),
-                    lineWidth: comment.isByAdmin ? 1.5 : 0.5
-                )
-        )
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var author: some View {
+        Label(comment.isByAdmin ? "Team" : "Community member",
+              systemImage: comment.isByAdmin ? "checkmark.seal.fill" : "person.crop.circle")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(comment.isByAdmin ? Color.featurePortalPrimary : .primary)
+    }
+
+    private var date: some View {
+        Text(Date(timeIntervalSince1970: comment.createdAt), style: .relative)
+            .font(.caption)
+            .foregroundStyle(Color.featurePortalMutedInk)
     }
 }
 
 #Preview {
     NavigationStack {
         FeatureRequestDetailView(
-            model: FeaturePortalModel(),
+            model: FeaturePortalModel(useMockData: true),
             request: FeatureWishResponse(
-                title: "Dark Mode Support",
-                description: "Add support for dark mode throughout the application.",
-                upvoteCount: 42,
-                commentCount: 3,
-                upvotedByCurrentUser: true
+                title: "Offline mode",
+                description: "Keep recent projects available when there’s no connection.",
+                upvoteCount: 28,
+                createdAt: Date.now.timeIntervalSince1970,
+                status: .approved
             )
         )
     }
 }
-
-#Preview("Comment Types") {
-    VStack(spacing: 20) {
-        CommentView(
-            comment: FeatureWishComment(
-                body: "This is an admin comment",
-                isByAdmin: true,
-                createdAt: Date().timeIntervalSince1970
-            )
-        )
-        
-        CommentView(
-            comment: FeatureWishComment(
-                body: "This is a regular user comment",
-                isByAdmin: false,
-                createdAt: Date().timeIntervalSince1970
-            )
-        )
-    }
-    .padding()
-} 

@@ -1,11 +1,13 @@
-# FeaturePortal iOS SDK
+# FeaturePortal SDK for iOS and macOS
 
 [![Swift](https://img.shields.io/badge/Swift-5.9+-orange.svg)](https://swift.org)
 [![Platform](https://img.shields.io/badge/Platform-iOS%2017+%20%7C%20macOS%2014+-blue.svg)](https://developer.apple.com)
 [![SPM](https://img.shields.io/badge/SPM-compatible-brightgreen.svg)](https://swift.org/package-manager)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-The official iOS SDK for [FeaturePortal](https://featureportal.com) - a powerful feature request and roadmap management platform. Integrate beautiful, native feature request and roadmap views directly into your iOS or Mac app.
+Embed a native feedback board in your iOS or Mac app. Users can suggest features, vote, join discussions, and follow your product roadmap with [FeaturePortal](https://featureportal.com).
+
+![The request board on iOS in light mode and macOS in dark mode](docs/feedback-board.jpg)
 
 ## Features
 
@@ -13,7 +15,7 @@ The official iOS SDK for [FeaturePortal](https://featureportal.com) - a powerful
 - **Feature Requests**: Allow users to submit and vote on feature requests directly from your app
 - **Public Roadmap**: Keep your users informed with an integrated roadmap view
 - **Real-time Updates**: Automatically sync feature requests and roadmap items
-- **Engagement Prompt**: Animated mascot that appears to active users at the right moment, with configurable thresholds, cooldowns, and opt-out support
+- **Engagement Prompt**: An accessible invitation to the feedback board, with configurable thresholds, cooldowns, and opt-out support
 - **Easy Integration**: Simple configuration with just a few lines of code
 
 ## Requirements
@@ -102,6 +104,24 @@ The `FeatureListView` includes a tabbed interface with:
 
 ## Usage Examples
 
+### Opening the Board from the Launcher
+
+Place the SDK's feedback icon in a settings screen or toolbar. It presents the board and handles sheet dismissal on both platforms.
+
+```swift
+FeaturePortal.LauncherButton()
+```
+
+![Portal, bulb, chat, sparkles, and a custom leaf launcher](docs/launcher-options.png)
+
+Choose `.portal`, `.bulb`, `.chat`, or `.sparkles`, or supply artwork with `.custom(Image("FeedbackLogo"))`. The default is the evergreen rounded-square portal. Apply a style to a single button or to the container hosting the engagement prompt.
+
+```swift
+SettingsView()
+    .featurePrompt()
+    .featurePortalLauncherStyle(icon: .bulb, shape: .circle, background: .indigo, foreground: .white)
+```
+
 ### Presenting as a Sheet
 
 ```swift
@@ -136,19 +156,13 @@ struct SettingsView: View {
 }
 ```
 
-### In a Mac Window
+### In a Mac window
 
-On macOS, `FeatureListView` switches between Requests and Roadmap with a segmented control, and its toolbar (Refresh ⌘R, New ⌘N) goes in the window's toolbar:
+Present the board in its own SwiftUI window. The request board supports ⌘N for a new request and ⌘R to refresh.
 
 ```swift
-@main
-struct MyMacApp: App {
-    var body: some Scene {
-        // ...
-        Window("Feature Requests", id: "feature-requests") {
-            FeaturePortal.FeatureListView()
-        }
-    }
+Window("Feedback", id: "feedback") {
+    FeaturePortal.FeatureListView()
 }
 ```
 
@@ -183,7 +197,7 @@ struct MainTabView: View {
 
 ## Engagement Prompt
 
-FeaturePortal includes an animated mascot that automatically appears to engaged users and invites them to submit feature requests. The prompt respects cooldown periods, annual caps, and user opt-out — it only shows when users are genuinely active.
+FeaturePortal can invite engaged users to the feedback board with a compact prompt. Its launcher icon and action button both open the board. Users can dismiss the invitation or opt out of future prompts.
 
 ### How It Works
 
@@ -196,7 +210,7 @@ The SDK tracks engagement signals across app sessions:
 | Significant events | Key actions you define (purchases, feature usage, etc.) |
 | Recent sessions | Number of sessions within a rolling window |
 
-The mascot appears only when **all** thresholds are met, the cooldown has passed, and the user has not opted out.
+The automatic prompt appears only when **all** thresholds are met, the cooldown has passed, and the user has not opted out.
 
 ### Step 1 — Log App Launches
 
@@ -270,8 +284,8 @@ struct SettingsView: View {
     @State private var showPrompt = false
 
     var body: some View {
-        Button("Give Feedback") {
-            showPrompt = true
+        Form {
+            FeaturePortal.LauncherButton { showPrompt = true }
         }
         .featurePrompt(forceShow: $showPrompt)
     }
@@ -297,7 +311,7 @@ FeaturePortal.configure(
 )
 ```
 
-Pass `nil` to disable the engagement prompt entirely:
+Pass `nil` to disable automatic invitations.
 
 ```swift
 FeaturePortal.configure(apiKey: "your-api-key-here", promptConfiguration: nil)
@@ -311,18 +325,13 @@ Reset all engagement data during development (e.g. on logout or in debug menus):
 FeaturePortal.promptTrigger?.resetAllData()
 ```
 
-Use the `forceShow` binding (see Step 3) to preview the mascot without waiting for thresholds to be met.
+Use the `forceShow` binding (see Step 3) to preview the invitation without waiting for thresholds to be met.
 
 ## Demo Project
 
-This repository includes a demo project that showcases the SDK integration. To run the demo:
+Open `Demo/Demo.xcodeproj` in Xcode and run the Demo scheme on an iPhone simulator or My Mac. Select the feedback icon to open the board, or choose **Show invitation** to try the engagement prompt.
 
-1. Clone this repository
-2. Open `Demo/Demo.xcodeproj` in Xcode
-3. Update the API key in `DemoApp.swift` with your own key
-4. Build and run the project
-
-The demo app demonstrates the basic integration and shows both the feature request and roadmap views in action.
+For an offline demo, add `--sample-data` to the scheme’s launch arguments. Votes, comments, and new requests then use an in-memory board. For a live project, set your API key in `DemoApp.swift` and run without the sample argument.
 
 ## Read Feedback from AI Agents (MCP)
 

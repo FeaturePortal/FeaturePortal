@@ -1,17 +1,14 @@
 # Feature Prompt — Engagement-Based Feature Request Prompt
 
-The Feature Prompt is an animated, non-intrusive prompt that invites engaged users to submit feature requests. A friendly lightbulb mascot appears from the bottom of the screen, waves, and presents a call-to-action that opens the `FeatureListView`.
+The Feature Prompt invites engaged users to open the feedback board on iOS and macOS.
+
+![The feedback launcher and invitation on iOS](feedback-invitation.png)
 
 ## How It Works
 
-The SDK automatically tracks user engagement signals. When a user crosses all configured thresholds, the mascot appears at a natural moment (app foreground, view appear). Tapping the prompt opens the feature request screen as a sheet.
+When the host view is visible in an active scene, the SDK checks the configured engagement thresholds and cooldown. Eligible users see a compact card at the trailing bottom edge of the view. The invitation, launcher icon, and controls appear together. The prompt respects Reduce Motion.
 
-**Animation sequence:**
-1. Mascot slides up from the bottom-right with a spring animation
-2. Waves its arm in greeting
-3. A speech bubble appears with a friendly message and CTA button
-4. Gently bobs while waiting for interaction
-5. Tapping the CTA opens `FeatureListView`; dismissing slides it away
+The launcher icon and the call-to-action both open `FeaturePortal.FeatureListView` in a sheet. The close button dismisses this invitation. “Don't show again” opts the user out of future automatic invitations.
 
 ## Quick Start
 
@@ -85,7 +82,7 @@ All parameters have sensible defaults — you only need to override what you wan
 
 ### Disabling the Prompt
 
-Pass `nil` to disable the engagement prompt entirely:
+Pass `nil` to disable automatic invitations. Hosts can still open the board or present a prompt from an explicit user action.
 
 ```swift
 FeaturePortal.configure(apiKey: "your-api-key", promptConfiguration: nil)
@@ -93,7 +90,7 @@ FeaturePortal.configure(apiKey: "your-api-key", promptConfiguration: nil)
 
 ## Custom Messages
 
-Customize the speech bubble text and CTA:
+The host can customize the invitation and button title.
 
 ```swift
 ContentView()
@@ -103,30 +100,40 @@ ContentView()
     )
 ```
 
+## Launcher artwork
+
+Apply `.featurePortalLauncherStyle` after `.featurePrompt()` on the same container to style the invitation icon and its standalone launchers. The built-in icons are `.portal`, `.bulb`, `.chat`, and `.sparkles`. Choose `.roundedSquare` or `.circle` and supply optional SwiftUI colors for the tile and artwork.
+
+```swift
+ContentView()
+    .featurePrompt()
+    .featurePortalLauncherStyle(
+        icon: .custom(Image("FeedbackLogo").renderingMode(.original)),
+        shape: .circle,
+        background: .indigo
+    )
+```
+
+Setting only the background automatically selects black or white for contrast. Supply a foreground for an exact brand treatment. A custom image fits inside the tile with its original aspect ratio. Use `.renderingMode(.template)` and `foreground:` for a tinted asset, or pass an SF Symbol with `.custom(Image(systemName: "paperplane.fill"))`.
+
 ## Manual Invocation (forceShow)
 
-You can trigger the mascot on demand — bypassing all engagement checks — using the `forceShow` binding. This is useful for:
-
-- A "Give Feedback" button in your settings screen
-- Showing the prompt after a key user milestone
-- Demo/preview purposes
+To invite feedback from a settings screen or another explicit action, use the SDK's launcher button and the `forceShow` binding.
 
 ```swift
 struct SettingsView: View {
-    @State private var showMascot = false
+    @State private var showPrompt = false
 
     var body: some View {
         Form {
-            Button("Share your ideas") {
-                showMascot = true
-            }
+            FeaturePortal.LauncherButton { showPrompt = true }
         }
-        .featurePrompt(forceShow: $showMascot)
+        .featurePrompt(forceShow: $showPrompt)
     }
 }
 ```
 
-When `forceShow` is set to `true`, the mascot appears immediately with the full animation sequence. The binding resets to `false` automatically after triggering.
+Setting `forceShow` to `true` presents the invitation immediately and bypasses automatic eligibility checks. The binding resets to `false` after handling the request.
 
 You can combine `forceShow` with custom messages:
 
@@ -134,23 +141,19 @@ You can combine `forceShow` with custom messages:
 .featurePrompt(
     message: "You just hit a milestone! Got ideas for what's next?",
     ctaText: "Suggest a Feature",
-    forceShow: $showMascot
+    forceShow: $showPrompt
 )
 ```
 
 ## Dismiss Interactions
 
-Users can dismiss the mascot prompt in three ways:
-
-- **Swipe down** on the mascot — slides it away
-- **Tap the X button** on the speech bubble — dismisses the prompt
-- **Tap "Don't show again"** — permanently suppresses the prompt (opt-out)
-
-Tapping the mascot or the CTA button opens `FeatureListView` as a sheet, then the mascot dismisses.
+- Swipe down on the launcher icon or select the close button to dismiss the invitation.
+- Select “Don't show again” to opt out of future automatic invitations.
+- After opening the board, drag the sheet down on iOS or select Done on macOS to return to the host.
 
 ## User Opt-Out
 
-When a user taps "Don't show again", the prompt is permanently suppressed. You can provide a way to re-enable it from your settings:
+When a user selects “Don't show again,” the SDK remembers their preference for automatic invitations. You can provide a way to re-enable them from settings.
 
 ```swift
 // Re-enable prompts (e.g., from a settings toggle)
@@ -209,9 +212,9 @@ let isOptedOut = FeaturePortal.promptTrigger?.isOptedOut ?? false
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `message` | `String` | `"Help shape this app!"` | Text shown in the speech bubble below the heading |
+| `message` | `String` | `"Help shape this app!"` | Invitation displayed beside the launcher icon |
 | `ctaText` | `String` | `"Share a Feature Request"` | Label on the call-to-action button |
-| `forceShow` | `Binding<Bool>` | `.constant(false)` | Set to `true` to show the mascot immediately, bypassing eligibility. Resets to `false` after triggering. |
+| `forceShow` | `Binding<Bool>` | `.constant(false)` | Set to `true` to show the invitation immediately, bypassing eligibility. Resets to `false` after triggering. |
 
 ## Data Storage
 
@@ -221,15 +224,17 @@ All engagement data is stored in a dedicated `UserDefaults` suite (`com.featurep
 
 ### Using forceShow (simplest)
 
-The easiest way to test the mascot during development — use the `forceShow` binding to trigger it on a button tap:
+During development, use the `forceShow` binding to preview the invitation on demand.
 
 ```swift
 struct DebugView: View {
     @State private var trigger = false
 
     var body: some View {
-        Button("Test Mascot") { trigger = true }
-            .featurePrompt(forceShow: $trigger)
+        Form {
+            Button("Preview feedback prompt") { trigger = true }
+        }
+        .featurePrompt(forceShow: $trigger)
     }
 }
 ```

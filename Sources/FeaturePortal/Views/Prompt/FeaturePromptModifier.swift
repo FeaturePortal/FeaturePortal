@@ -1,190 +1,92 @@
 import SwiftUI
 
-// MARK: - View Modifier
-
 struct FeaturePromptModifier: ViewModifier {
-    var message: String
-    var ctaText: String
+    let message: String
+    let ctaText: String
     @Binding var forceShow: Bool
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isPresented = false
-    @State private var mascotOffset: CGFloat = 250
-    @State private var mascotOpacity: Double = 0
-    @State private var showSpeechBubble = false
-    @State private var waveTriggered = false
-    @State private var dragOffset: CGFloat = 0
     @State private var showFeatureList = false
-    @State private var hasCheckedThisSession = false
+    @State private var hasPresentedThisSession = false
 
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .bottomTrailing) {
                 if isPresented {
-                    promptOverlay
-                        .padding(.trailing, .grid(4))
-                        .padding(.bottom, .grid(5))
-                        .offset(y: mascotOffset + dragOffset)
-                        .opacity(mascotOpacity)
-                        .phaseAnimator([false, true]) { view, phase in
-                            view.offset(y: isIdle ? (phase ? -3 : 3) : 0)
-                        } animation: { _ in
-                            .easeInOut(duration: 1.8)
-                        }
-                        .transition(.identity)
-                        .onAppear { startEntrySequence() }
+                    SpeechBubbleView(
+                        message: message,
+                        ctaText: ctaText,
+                        onTap: openFeatureList,
+                        onClose: dismiss,
+                        onDontShowAgain: optOutAction
+                    )
+                    .padding(16)
+                    .transition(reduceMotion ? .opacity : .offset(y: 10).combined(with: .opacity))
                 }
             }
-            .sheet(isPresented: $showFeatureList) {
-                FeaturePortal.FeatureListView()
-            }
-            .onAppear { checkEligibility() }
-            .onChange(of: scenePhase) { _, newPhase in
-                if newPhase == .active {
-                    checkEligibility()
-                }
-            }
-            .onChange(of: forceShow) { _, shouldShow in
-                if shouldShow, !isPresented {
-                    isPresented = true
-                    forceShow = false
-                }
+            .featurePortalFeedbackSheet(isPresented: $showFeatureList)
+            .task(id: scenePhase) { await showIfEligible() }
+            .onChange(of: forceShow, initial: true) { _, requested in
+                guard requested else { return }
+                forceShow = false
+                if !showFeatureList { showPrompt() }
             }
     }
 
-    private var isIdle: Bool {
-        mascotOffset == 0 && showSpeechBubble
-    }
-
-    // MARK: - Prompt Overlay
-
-    private var promptOverlay: some View {
-        VStack(alignment: .trailing, spacing: .grid(2)) {
-            if showSpeechBubble {
-                SpeechBubbleView(
-                    message: message,
-                    ctaText: ctaText,
-                    onTap: { openFeatureList() },
-                    onClose: { dismiss() },
-                    onDontShowAgain: { optOut() }
-                )
-                .transition(
-                    .scale(scale: 0.5, anchor: .bottomTrailing)
-                    .combined(with: .opacity)
-                )
-            }
-
-            MascotView(waveTriggered: waveTriggered)
-                .onTapGesture { openFeatureList() }
-                .gesture(dismissDragGesture)
+    @MainActor
+    private func showIfEligible() async {
+        guard scenePhase == .active, !hasPresentedThisSession,
+              let trigger = FeaturePortal.promptTrigger, trigger.shouldShowPrompt() else { return }
+        do {
+            try await Task.sleep(for: .seconds(1.5))
+        } catch {
+            return
         }
-    }
-
-    // MARK: - Drag Gesture
-
-    private var dismissDragGesture: some Gesture {
-        DragGesture()
-            .onChanged { value in
-                if value.translation.height > 0 {
-                    dragOffset = value.translation.height * 0.6
-                }
-            }
-            .onEnded { value in
-                if value.translation.height > 60 {
-                    dismiss()
-                } else {
-                    withAnimation(.spring(duration: 0.3)) {
-                        dragOffset = 0
-                    }
-                }
-            }
-    }
-
-    // MARK: - Actions
-
-    private func checkEligibility() {
-        guard !hasCheckedThisSession, !isPresented else { return }
-        hasCheckedThisSession = true
-
-        guard let trigger = FeaturePortal.promptTrigger,
+        guard !Task.isCancelled, !hasPresentedThisSession, trigger === FeaturePortal.promptTrigger,
               trigger.shouldShowPrompt() else { return }
+        trigger.recordPromptShown()
+        showPrompt()
+    }
 
-        // Small delay so it doesn't interrupt what the user is doing
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            trigger.recordPromptShown()
+    private func showPrompt() {
+        hasPresentedThisSession = true
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
             isPresented = true
         }
     }
 
     private func openFeatureList() {
-        // Happy bounce before opening
-        withAnimation(.spring(duration: 0.2, bounce: 0.5)) {
-            mascotOffset = -5
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            withAnimation(.spring(duration: 0.3, bounce: 0.3)) {
-                mascotOffset = 0
-            }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            showFeatureList = true
-            dismiss()
-        }
+        guard isPresented else { return }
+        isPresented = false
+        showFeatureList = true
     }
 
     private func dismiss() {
-        withAnimation(.spring(duration: 0.5, bounce: 0.1)) {
-            mascotOffset = 250
-            mascotOpacity = 0
-            showSpeechBubble = false
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
             isPresented = false
         }
     }
 
-    private func optOut() {
-        FeaturePortal.promptTrigger?.userDidOptOut()
-        dismiss()
-    }
-
-    // MARK: - Animation Sequence
-
-    private func startEntrySequence() {
-        // Step 1: Slide up
-        withAnimation(.spring(duration: 0.6, bounce: 0.3)) {
-            mascotOffset = 0
-            mascotOpacity = 1
-        }
-
-        // Step 2: Wave
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-            waveTriggered.toggle()
-        }
-
-        // Step 3: Speech bubble
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-            withAnimation(.spring(duration: 0.4, bounce: 0.2)) {
-                showSpeechBubble = true
-            }
+    private var optOutAction: (() -> Void)? {
+        guard let trigger = FeaturePortal.promptTrigger, !trigger.isOptedOut else { return nil }
+        return {
+            trigger.userDidOptOut()
+            dismiss()
         }
     }
 }
 
-// MARK: - Public View Extension
-
 public extension View {
-    /// Attaches the FeaturePortal engagement prompt to this view.
-    ///
-    /// The prompt automatically evaluates engagement metrics and shows a friendly
-    /// mascot inviting users to submit feature requests when the time is right.
-    /// Tapping the prompt opens `FeatureListView` as a sheet.
+    /// Shows a feedback invitation when the engagement criteria are met.
+    /// The launcher icon and call-to-action both open the feedback board in a sheet.
     ///
     /// - Parameters:
-    ///   - message: The message shown in the speech bubble. Defaults to "Help shape this app!".
-    ///   - ctaText: The call-to-action button text. Defaults to "Share a Feature Request".
-    ///   - forceShow: Optional binding to manually trigger the prompt, bypassing eligibility checks.
-    ///     Set to `true` to show the mascot immediately. Resets to `false` after triggering.
+    ///   - message: The invitation displayed beside the feedback icon.
+    ///   - ctaText: The title of the button that opens the board.
+    ///   - forceShow: Set to `true` to present the prompt manually, bypassing eligibility.
+    ///     Resets to `false` after handling the request.
     func featurePrompt(
         message: String = "Help shape this app!",
         ctaText: String = "Share a Feature Request",

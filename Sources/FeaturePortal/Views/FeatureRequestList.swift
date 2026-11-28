@@ -1,421 +1,344 @@
 import SwiftUI
 
 public struct FeatureRequestList: View {
-    // MARK: - Properties
     @Bindable var model: FeaturePortalModel
     @State private var showingAddSheet = false
-    @State private var showAlert = false
     @State private var showingFilterSheet = false
-    
-    // MARK: - Initialization
+    @State private var voteNotice: VoteNotice?
+
     public init(model: FeaturePortalModel) {
         self.model = model
     }
-    
-    // MARK: - Body
+
     public var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                // Search and Filter Controls
-                VStack(spacing: .grid(3)) {
-                    // Search Bar
-                    HStack(spacing: .grid(2)) {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundStyle(.secondary)
-                        TextField("Search feature requests...", text: $model.searchText)
-                            .textFieldStyle(.plain)
-                    }
-                    .padding(.horizontal, .grid(3))
-                    .padding(.vertical, .grid(3))
-                    .background(Color.featurePortalCardBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-
-                    // Sort and Filter Row
-                    HStack(spacing: .grid(3)) {
-                        // Sort Menu
-                        Menu {
-                            Picker("Sort By", selection: $model.sortOption) {
-                                ForEach(SortOption.allCases, id: \.self) { option in
-                                    Label(option.rawValue, systemImage: option == .newest ? "clock" : "arrow.up")
-                                        .tag(option)
-                                }
-                            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: .grid(3)) {
+                    BoardHeading("Feature requests") {
+                        #if os(macOS)
+                        BoardRefreshButton(model: model)
+                        #endif
+                        Button {
+                            showingAddSheet = true
                         } label: {
-                            HStack(spacing: .grid(2)) {
-                                Image(systemName: "arrow.up.arrow.down")
-                                    .font(.subheadline)
-                                Text(model.sortOption.rawValue)
-                                    .font(.subheadline.weight(.medium))
-                            }
-                            .foregroundStyle(Color.featurePortalPrimary)
-                            .padding(.horizontal, .grid(3))
-                            .padding(.vertical, .grid(2))
-                            .background(Color.featurePortalPrimary.opacity(0.1))
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            Label("New request", systemImage: "plus")
                         }
-                        .featurePortalPlainMenu()
-
-                        // Filter Button
-                        Button(action: { showingFilterSheet = true }) {
-                            HStack(spacing: .grid(2)) {
-                                Image(systemName: "line.3.horizontal.decrease.circle")
-                                    .font(.subheadline)
-                                Text("Filter")
-                                    .font(.subheadline.weight(.medium))
-
-                                if !model.selectedTags.isEmpty {
-                                    Text("\(model.selectedTags.count)")
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Color.featurePortalOrange)
-                                        .clipShape(Capsule())
-                                }
-                            }
-                            .foregroundStyle(Color.featurePortalPrimary)
-                            .padding(.horizontal, .grid(3))
-                            .padding(.vertical, .grid(2))
-                            .background(Color.featurePortalPrimary.opacity(0.1))
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                        }
-                        .featurePortalPlainButton()
-
-                        Spacer()
+                        .buttonStyle(.borderedProminent)
+                        .tint(.featurePortalActionFill)
+                        #if os(macOS)
+                        .keyboardShortcut("n")
+                        #endif
                     }
+                    searchField
+                    controls
+                    results
                 }
                 .padding(.horizontal, .grid(4))
-                .padding(.vertical, .grid(3))
-                .background(Color.featurePortalBackground)
-
-                Divider()
-
-                // Feature Requests List
-                ScrollView {
-                    LazyVStack(spacing: .grid(3)) {
-                        ForEach(model.featureRequests) { request in
-                        NavigationLink {
-                            FeatureRequestDetailView(model: model, request: request)
-                        } label: {
-                            FeatureRequestCell(
-                                model: model,
-                                request: request
-                            ) {
-                                guard !model.isLoading else { return }
-
-                                if request.upvotedByCurrentUser && !model.canUndoVote(for: request) {
-                                    showAlert = true
-                                } else {
-                                    Task { @MainActor in
-                                        do {
-                                            try await model.toggleVote(for: request)
-                                        } catch {
-                                            print("Error toggling vote: \(error)")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, .grid(4))
-                    .padding(.vertical, .grid(3))
-                }
-                .background(Color.featurePortalBackground)
-                .overlay {
-                if model.isLoading && model.featureRequests.isEmpty {
-                    VStack(spacing: .grid(4)) {
-                        ProgressView()
-                            .controlSize(.large)
-                        Text("Loading feature requests...")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                } else if model.featureRequests.isEmpty {
-                    VStack(spacing: .grid(4)) {
-                        Image(systemName: "lightbulb.max")
-                            .font(.system(size: 60))
-                            .foregroundStyle(Color.featurePortalPrimary.opacity(0.6))
-                            .symbolEffect(.pulse)
-
-                        VStack(spacing: .grid(2)) {
-                            Text("No Feature Requests")
-                                .font(.title2.weight(.semibold))
-
-                            Text("Be the first to suggest a feature!")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Button(action: { showingAddSheet = true }) {
-                            Label("Submit Request", systemImage: "plus.circle.fill")
-                                .font(.headline)
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, .grid(6))
-                                .padding(.vertical, .grid(3))
-                                .background(
-                                    LinearGradient(
-                                        colors: [.featurePortalPrimary, .featurePortalSecondary],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .clipShape(Capsule())
-                                .featurePortalButtonShadow()
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.grid(8))
-                }
+                .padding(.top, .grid(3))
+                .padding(.bottom, .grid(6))
+                .frame(maxWidth: 740)
+                .frame(maxWidth: .infinity)
             }
-            .refreshable {
-                try? await model.loadFeatureRequests()
-            }
-        }
-            .navigationTitle("Feature Requests")
+            .background(Color.featurePortalBackground)
+            .refreshable { try? await model.loadFeatureRequests() }
             #if os(iOS)
-            .navigationBarTitleDisplayMode(.large)
+            .scrollDismissesKeyboard(.interactively)
+            .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar {
-                #if os(macOS)
-                // No pull to refresh on the Mac.
-                ToolbarItem(placement: .automatic) {
-                    Button {
-                        Task { try? await model.loadFeatureRequests() }
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                    }
-                    .keyboardShortcut("r")
-                    .help("Refresh")
-                }
-                #endif
-                ToolbarItem(placement: .primaryAction) {
-                    Button(action: { showingAddSheet = true }) {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.title3)
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(Color.featurePortalPrimary)
-                    }
-                    #if os(macOS)
-                    .keyboardShortcut("n")
-                    .help("New Feature Request")
-                    #endif
-                }
-            }
-            .alert("Vote is permanent", isPresented: $showAlert) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text("You can only undo your vote within 5 minutes of voting. This vote is now permanent.")
+            .alert(item: $voteNotice) { notice in
+                Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("OK")))
             }
         }
         .sheet(isPresented: $showingAddSheet) {
             SubmitFeatureRequestView(model: model)
                 #if os(macOS)
-                .frame(minWidth: 440, idealWidth: 480, minHeight: 560, idealHeight: 640)
+                .frame(minWidth: 440, idealWidth: 480, minHeight: 510, idealHeight: 600)
                 #endif
         }
         .sheet(isPresented: $showingFilterSheet) {
             FilterSheet(model: model)
-                .presentationDetents([.medium])
-                #if os(macOS)
-                .frame(minWidth: 360, minHeight: 280)
+                #if os(iOS)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                #elseif os(macOS)
+                .frame(minWidth: 340, idealWidth: 380, minHeight: 300, idealHeight: 420)
                 #endif
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: .grid(2)) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(Color.featurePortalMutedInk)
+                .accessibilityHidden(true)
+            TextField("Search requests", text: $model.searchText)
+                .textFieldStyle(.plain)
+                .submitLabel(.search)
+            if !model.searchText.isEmpty {
+                Button {
+                    model.searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(Color.featurePortalMutedInk)
+                        .frame(minWidth: 32, minHeight: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, .grid(3))
+        .frame(minHeight: 44)
+        .background(Color.featurePortalCardBackground, in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(Color.featurePortalBorder, lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var controls: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: .grid(3)) {
+                resultCount
+                Spacer(minLength: .grid(2))
+                filterControls
+            }
+            VStack(alignment: .leading, spacing: .grid(1)) {
+                resultCount
+                filterControls
+            }
+        }
+    }
+
+    private var resultCount: some View {
+        Text(model.featureRequests.count == 1 ? "1 request" : "\(model.featureRequests.count) requests")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.featurePortalMutedInk)
+            .monospacedDigit()
+            .opacity(model.isLoading && model.featureRequests.isEmpty ? 0 : 1)
+    }
+
+    private var filterControls: some View {
+        HStack(spacing: .grid(3)) {
+            Menu {
+                Picker("Sort by", selection: $model.sortOption) {
+                    ForEach(SortOption.allCases, id: \.self) { option in
+                        Text(option.rawValue).tag(option)
+                    }
+                }
+            } label: {
+                Label(model.sortOption.rawValue, systemImage: "arrow.up.arrow.down")
+                    .frame(minHeight: 40)
+                    .contentShape(Rectangle())
+            }
+            #if os(macOS)
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            #endif
+            .accessibilityLabel("Sort requests")
+            .accessibilityValue(model.sortOption.rawValue)
+
+            Button {
+                showingFilterSheet = true
+            } label: {
+                Label(model.selectedTags.isEmpty ? "Filter" : "Filter (\(model.selectedTags.count))",
+                      systemImage: "line.3.horizontal.decrease")
+                    .frame(minHeight: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(Color.featurePortalPrimary)
+    }
+
+    @ViewBuilder
+    private var results: some View {
+        if model.isLoading && model.featureRequests.isEmpty {
+            ProgressView("Loading requests…")
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, .grid(8))
+        } else {
+            if model.error != nil {
+                BoardLoadError(model: model)
+            }
+            if !model.featureRequests.isEmpty {
+                ForEach(model.featureRequests) { request in
+                    FeatureRequestCell(model: model, request: request) { vote(on: request) }
+                }
+            } else if model.error == nil {
+                if !model.selectedTags.isEmpty || !model.searchText.isEmpty {
+                    ContentUnavailableView {
+                        Label("No matching requests", systemImage: "magnifyingglass")
+                    } description: {
+                        Text("Try another search or clear your filters.")
+                    } actions: {
+                        Button("Show all requests") {
+                            model.searchText = ""
+                            model.selectedTags.removeAll()
+                        }
+                    }
+                } else {
+                    ContentUnavailableView {
+                        Label("No requests yet", systemImage: "bubble.left.and.text.bubble.right")
+                    } description: {
+                        Text("Share the first idea for this app.")
+                    } actions: {
+                        Button("New request") { showingAddSheet = true }
+                    }
+                }
+            }
+        }
+    }
+
+    private func vote(on request: FeatureWishResponse) {
+        guard !model.isLoading else { return }
+        guard !request.upvotedByCurrentUser || model.canUndoVote(for: request) else {
+            voteNotice = .permanent
+            return
+        }
+        Task {
+            do {
+                try await model.toggleVote(for: request)
+            } catch {
+                FeaturePortalLog.ui.error("Vote toggle failed")
+                voteNotice = .failed
+            }
+        }
+    }
+
+    private enum VoteNotice: Int, Identifiable {
+        case permanent, failed
+
+        var id: Self { self }
+        var title: String { self == .permanent ? "Your vote is permanent" : "Couldn’t update your vote" }
+        var message: String {
+            self == .permanent ? "Votes can be undone for five minutes after voting." : "Please try again."
         }
     }
 }
 
-// MARK: - Filter Sheet
+struct BoardHeading<Actions: View>: View {
+    let title: LocalizedStringKey
+    let actions: Actions
+
+    init(_ title: LocalizedStringKey, @ViewBuilder actions: () -> Actions) {
+        self.title = title
+        self.actions = actions()
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: .grid(3)) {
+                heading.fixedSize()
+                Spacer(minLength: 0)
+                HStack { actions }.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: .grid(2)) {
+                heading
+                HStack { actions }
+            }
+        }
+        .padding(.bottom, .grid(1))
+    }
+
+    private var heading: some View {
+        Text(title)
+            .font(.system(.largeTitle, design: .serif).weight(.semibold))
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+#if os(macOS)
+struct BoardRefreshButton: View {
+    let model: FeaturePortalModel
+
+    var body: some View {
+        Button {
+            Task { try? await model.loadFeatureRequests() }
+        } label: {
+            Label("Refresh", systemImage: "arrow.clockwise")
+                .labelStyle(.iconOnly)
+        }
+        .keyboardShortcut("r")
+        .disabled(model.isLoading)
+        .help("Refresh requests")
+    }
+}
+#endif
+
+struct BoardLoadError: View {
+    let model: FeaturePortalModel
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Couldn’t load requests", systemImage: "arrow.clockwise.circle")
+        } actions: {
+            Button("Try again") { Task { try? await model.loadFeatureRequests() } }
+        }
+    }
+}
+
 private struct FilterSheet: View {
     @Bindable var model: FeaturePortalModel
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: .grid(4)) {
-                if model.availableTags.isEmpty {
-                    VStack(spacing: .grid(3)) {
-                        Image(systemName: "tag")
-                            .font(.system(size: 40))
-                            .foregroundStyle(.secondary.opacity(0.5))
+        VStack(alignment: .leading, spacing: .grid(3)) {
+            HStack {
+                Text("Filter by tag")
+                    .font(.system(.title2, design: .serif).weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Done") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.featurePortalActionFill)
+                    .keyboardShortcut(.defaultAction)
+            }
 
-                        Text("No tags available")
-                            .font(.subheadline.weight(.medium))
-
-                        Text("Tags will appear here once feature requests are tagged")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    VStack(alignment: .leading, spacing: .grid(3)) {
-                        Text("Filter by Tags")
-                            .font(.headline)
-
-                        Text("Select one or more tags to filter")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-
-                        FlowLayout(spacing: .grid(2)) {
-                            ForEach(model.availableTags) { tag in
-                                FilterTagButton(
-                                    tag: tag,
-                                    isSelected: model.selectedTags.contains(tag.id)
-                                ) {
-                                    if model.selectedTags.contains(tag.id) {
-                                        model.selectedTags.remove(tag.id)
-                                    } else {
-                                        model.selectedTags.insert(tag.id)
-                                    }
+            if model.availableTags.isEmpty {
+                ContentUnavailableView("No tags yet", systemImage: "tag",
+                                       description: Text("Tags appear here when requests are tagged."))
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(model.availableTags) { tag in
+                            Button {
+                                if model.selectedTags.contains(tag.id) {
+                                    model.selectedTags.remove(tag.id)
+                                } else {
+                                    model.selectedTags.insert(tag.id)
                                 }
-                            }
-                        }
-
-                        if !model.selectedTags.isEmpty {
-                            Button(action: {
-                                model.selectedTags.removeAll()
-                            }) {
-                                Label("Clear All Filters", systemImage: "xmark.circle.fill")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(Color.featurePortalRed)
-                                    .padding(.vertical, .grid(2))
+                            } label: {
+                                HStack(spacing: .grid(3)) {
+                                    Circle().fill(tag.color.color).frame(width: 8, height: 8)
+                                    Text(tag.name)
+                                    Spacer()
+                                    Image(systemName: model.selectedTags.contains(tag.id) ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(model.selectedTags.contains(tag.id) ? Color.featurePortalPrimary : .secondary)
+                                }
+                                .padding(.horizontal, .grid(3))
+                                .frame(minHeight: 46)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityAddTraits(model.selectedTags.contains(tag.id) ? .isSelected : [])
                         }
-
-                        Spacer()
                     }
-                    .padding(.grid(4))
-                }
-            }
-            .navigationTitle("Filter")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                }
-            }
-        }
-    }
-}
-
-// MARK: - Filter Tag Button
-private struct FilterTagButton: View {
-    let tag: Tag
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: .grid(1)) {
-                Circle()
-                    .fill(tag.color.color)
-                    .frame(width: 6, height: 6)
-
-                Text(tag.name)
-                    .font(.subheadline.weight(.medium))
-
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .font(.caption.weight(.bold))
-                }
-            }
-            .foregroundStyle(isSelected ? .white : tag.color.color)
-            .padding(.horizontal, .grid(3))
-            .padding(.vertical, .grid(2))
-            .background(isSelected ? tag.color.color : tag.color.lightColor)
-            .clipShape(Capsule())
-            .overlay(
-                Capsule()
-                    .strokeBorder(tag.color.color.opacity(isSelected ? 0 : 0.3), lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-// MARK: - Flow Layout
-private struct FlowLayout: Layout {
-    let spacing: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let result = FlowResult(
-            in: proposal.replacingUnspecifiedDimensions().width,
-            subviews: subviews,
-            spacing: spacing
-        )
-        return result.size
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let result = FlowResult(
-            in: bounds.width,
-            subviews: subviews,
-            spacing: spacing
-        )
-        for (index, subview) in subviews.enumerated() {
-            subview.place(at: CGPoint(x: bounds.minX + result.positions[index].x, y: bounds.minY + result.positions[index].y), proposal: .unspecified)
-        }
-    }
-
-    struct FlowResult {
-        var size: CGSize
-        var positions: [CGPoint]
-
-        init(in maxWidth: CGFloat, subviews: Subviews, spacing: CGFloat) {
-            var positions: [CGPoint] = []
-            var size = CGSize.zero
-            var currentX: CGFloat = 0
-            var currentY: CGFloat = 0
-            var lineHeight: CGFloat = 0
-
-            for subview in subviews {
-                let subviewSize = subview.sizeThatFits(.unspecified)
-
-                if currentX + subviewSize.width > maxWidth && currentX > 0 {
-                    currentX = 0
-                    currentY += lineHeight + spacing
-                    lineHeight = 0
+                    .featurePortalCard()
                 }
 
-                positions.append(CGPoint(x: currentX, y: currentY))
-                lineHeight = max(lineHeight, subviewSize.height)
-                currentX += subviewSize.width + spacing
-                size.width = max(size.width, currentX - spacing)
+                Button("Clear selection") { model.selectedTags.removeAll() }
+                    .disabled(model.selectedTags.isEmpty)
             }
-
-            size.height = currentY + lineHeight
-            self.size = size
-            self.positions = positions
         }
+        .padding(.grid(5))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.featurePortalBackground)
     }
 }
 
-#Preview("Real data") {
-    let model = FeaturePortalModel(useMockData: false)
-
-    Task { @MainActor in
-        try? await model.loadFeatureRequests()
-    }
-
-    return FeatureRequestList(model: model)
+#Preview {
+    FeatureRequestList(model: FeaturePortalModel(useMockData: true))
 }
-
-#Preview("Mock data") {
-    let model = FeaturePortalModel(useMockData: true)
-    
-    Task { @MainActor in
-        try? await model.loadFeatureRequests()
-    }
-    
-    return FeatureRequestList(model: model)
-}
-
-#Preview("Empty State") {
-    FeatureRequestList(model: FeaturePortalModel())
-} 

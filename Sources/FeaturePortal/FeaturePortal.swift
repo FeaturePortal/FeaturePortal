@@ -40,55 +40,23 @@ public final class FeaturePortal {
     
     // MARK: - View Factory
     public struct FeatureListView: View {
-        @State private var model = FeaturePortalModel()
-        #if os(macOS)
-        @State private var tab = Tab.requests
-        private enum Tab { case requests, roadmap }
-        #endif
+        @Environment(FeaturePortalModel.self) private var suppliedModel: FeaturePortalModel?
+        @State private var ownedModel: FeaturePortalModel?
 
         public init() {}
 
-        /// With a given model, e.g. mock data in previews.
-        init(model: FeaturePortalModel) {
-            _model = State(initialValue: model)
-        }
-
         public var body: some View {
+            Group {
+                if let model = suppliedModel ?? ownedModel {
+                    PortalNavigation(model: model)
+                } else {
+                    ProgressView("Loading feedback")
+                        .onAppear { ownedModel = FeaturePortalModel() }
+                }
+            }
+            .tint(Color.featurePortalPrimary)
             #if os(macOS)
-            // A Mac TabView draws its content in an inset, bordered box: a segmented control over the content instead.
-            VStack(spacing: 0) {
-                Picker("Show", selection: $tab) {
-                    Text("Requests").tag(Tab.requests)
-                    Text("Roadmap").tag(Tab.roadmap)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .padding(.vertical, .grid(2))
-                .frame(maxWidth: .infinity)
-                .background(Color.featurePortalBackground)
-
-                switch tab {
-                case .requests:
-                    FeatureRequestList(model: model)
-                case .roadmap:
-                    NavigationStack { RoadmapView(model: model) }
-                }
-            }
-            // A window or sheet on the Mac sizes itself to its content: give the list room.
-            .frame(minWidth: 460, idealWidth: 540, minHeight: 560, idealHeight: 720)
-            #else
-            TabView {
-                FeatureRequestList(model: model)
-                    .tabItem {
-                        Label("Requests", systemImage: "lightbulb.fill")
-                    }
-
-                RoadmapView(model: model)
-                    .tabItem {
-                        Label("Roadmap", systemImage: "map.fill")
-                    }
-            }
+            .frame(minWidth: 460, idealWidth: 580, minHeight: 480, idealHeight: 680)
             #endif
         }
     }
@@ -97,6 +65,53 @@ public final class FeaturePortal {
     private init() {}
 }
 
-#Preview("Mock data") {
-    FeaturePortal.FeatureListView(model: FeaturePortalModel(useMockData: true))
+private struct PortalNavigation: View {
+    let model: FeaturePortalModel
+
+    #if os(macOS)
+    private enum Section { case requests, roadmap }
+    @State private var section = Section.requests
+    #endif
+
+    var body: some View {
+        #if os(macOS)
+        VStack(spacing: 0) {
+            HStack(spacing: 9) {
+                PortalMark(size: 28)
+                Text("FeaturePortal")
+                    .font(.headline)
+                Spacer()
+                Picker("Feedback section", selection: $section) {
+                    Text("Requests").tag(Section.requests)
+                    Text("Roadmap").tag(Section.roadmap)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .background(Color.featurePortalCardBackground)
+
+            Divider()
+
+            switch section {
+            case .requests: FeatureRequestList(model: model)
+            case .roadmap: RoadmapView(model: model)
+            }
+        }
+        #else
+        TabView {
+            FeatureRequestList(model: model)
+                .tabItem { Label("Requests", systemImage: "text.bubble") }
+            RoadmapView(model: model)
+                .tabItem { Label("Roadmap", systemImage: "point.3.connected.trianglepath.dotted") }
+        }
+        #endif
+    }
+}
+
+#Preview("Feedback board") {
+    FeaturePortal.FeatureListView()
+        .environment(FeaturePortalModel(useMockData: true))
 }

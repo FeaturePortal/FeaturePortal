@@ -1,81 +1,44 @@
 import SwiftUI
 
-struct StatusBadge: View {
-    let status: FeatureStatus
-    var size: BadgeSize = .medium
-
-    var color: Color {
-        switch status {
-        case .pending: return .secondary
+extension FeatureStatus {
+    var tint: Color {
+        switch self {
+        case .pending: return .featurePortalMutedInk
         case .approved: return .featurePortalPrimary
         case .inProgress: return .featurePortalOrange
         case .completed: return .featurePortalGreen
         case .rejected: return .featurePortalRed
         }
     }
+}
+
+struct StatusBadge: View {
+    let status: FeatureStatus
+    var size: BadgeSize = .medium
 
     var body: some View {
-        HStack(spacing: size.spacing) {
-            Image(systemName: status.icon)
-                .font(size.iconFont)
-
+        Label {
             Text(status.displayName)
-                .font(size.textFont)
-                .fontWeight(.semibold)
+        } icon: {
+            Image(systemName: status.icon)
+                .accessibilityHidden(true)
         }
-        .foregroundStyle(color)
-        .padding(.horizontal, size.horizontalPadding)
-        .padding(.vertical, size.verticalPadding)
-        .background(color.opacity(0.12))
-        .clipShape(Capsule())
-        .overlay(
-            Capsule()
-                .strokeBorder(color.opacity(0.3), lineWidth: 1)
-        )
+        .font(size.font.weight(.semibold))
+        .foregroundStyle(status.tint)
+        .padding(.horizontal, size == .large ? 10 : 8)
+        .padding(.vertical, 4)
+        .background(status.tint.opacity(0.10), in: Capsule())
+        .accessibilityElement(children: .combine)
     }
 
     enum BadgeSize {
-        case small
-        case medium
-        case large
+        case small, medium, large
 
-        var iconFont: Font {
+        var font: Font {
             switch self {
             case .small: return .caption2
             case .medium: return .caption
             case .large: return .subheadline
-            }
-        }
-
-        var textFont: Font {
-            switch self {
-            case .small: return .caption2
-            case .medium: return .caption
-            case .large: return .subheadline
-            }
-        }
-
-        var horizontalPadding: CGFloat {
-            switch self {
-            case .small: return .grid(2)
-            case .medium: return .grid(2)
-            case .large: return .grid(3)
-            }
-        }
-
-        var verticalPadding: CGFloat {
-            switch self {
-            case .small: return .grid(1)
-            case .medium: return .grid(1)
-            case .large: return .grid(2)
-            }
-        }
-
-        var spacing: CGFloat {
-            switch self {
-            case .small: return .grid(1)
-            case .medium: return .grid(1)
-            case .large: return .grid(2)
             }
         }
     }

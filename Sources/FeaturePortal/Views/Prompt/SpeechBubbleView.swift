@@ -1,75 +1,119 @@
 import SwiftUI
 
 struct SpeechBubbleView: View {
-    var message: String
-    var ctaText: String
-    var onTap: () -> Void
-    var onClose: () -> Void
-    var onDontShowAgain: () -> Void
+    let message: String
+    let ctaText: String
+    let onTap: () -> Void
+    let onClose: () -> Void
+    let onDontShowAgain: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    #if os(macOS)
+    private let controlHeight: CGFloat = 32
+    #else
+    private let controlHeight: CGFloat = 44
+    #endif
 
     var body: some View {
-        VStack(alignment: .leading, spacing: .grid(3)) {
-            // Close button
-            HStack {
-                Spacer()
+        ViewThatFits(in: .vertical) {
+            cardContent.fixedSize(horizontal: false, vertical: true)
+            ScrollView { cardContent }
+        }
+        .lineLimit(nil)
+        .frame(maxWidth: 344)
+        .background(Color.featurePortalCardBackground, in: .rect(cornerRadius: 22))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Color.featurePortalBorder, lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.13), radius: 14, y: 5)
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape, onClose)
+    }
+
+    private var cardContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                launcher
+                if dynamicTypeSize.isAccessibilitySize {
+                    Spacer(minLength: 0)
+                } else {
+                    headline.padding(.top, 4)
+                }
+
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24, height: 24)
-                        .background(Color.secondary.opacity(0.12))
-                        .clipShape(Circle())
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.featurePortalMutedInk)
+                        .padding(6)
+                        .background(.secondary.opacity(0.09), in: Circle())
+                        .frame(minWidth: controlHeight, minHeight: controlHeight, alignment: .topTrailing)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss prompt")
+                .help("Dismiss prompt")
+            }
+            .padding([.horizontal, .top], 16)
+            if dynamicTypeSize.isAccessibilitySize {
+                headline.padding([.horizontal, .top], 16)
             }
 
-            // Message
-            Text("Got an idea?")
-                .font(.headline)
-                .foregroundStyle(.primary)
-
-            Text(message)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            // CTA Button
             Button(action: onTap) {
-                Text(ctaText)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, .grid(4))
-                    .padding(.vertical, .grid(3))
-                    .frame(maxWidth: .infinity)
-                    .background(
-                        LinearGradient(
-                            colors: [.featurePortalPrimary, .featurePortalSecondary],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .clipShape(Capsule())
-                    .featurePortalButtonShadow()
+                HStack(spacing: 12) {
+                    Text(ctaText)
+                        .font(.subheadline.weight(.semibold))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.forward")
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .frame(minHeight: controlHeight)
+                .foregroundStyle(.white)
+                .background(Color.featurePortalActionFill, in: .rect(cornerRadius: 12))
             }
             .buttonStyle(.plain)
+            .padding(.top, 12)
+            .padding(.horizontal, 16)
+            .padding(.bottom, onDontShowAgain == nil ? 16 : 0)
 
-            // Don't show again
-            Button(action: onDontShowAgain) {
-                Text("Don't show again")
-                    .font(.caption)
-                    .foregroundStyle(.secondary.opacity(0.7))
-                    .frame(maxWidth: .infinity)
+            if let onDontShowAgain {
+                Button(action: onDontShowAgain) {
+                    Text("Don't show again")
+                        .font(.footnote)
+                        .foregroundStyle(Color.featurePortalMutedInk)
+                        .frame(maxWidth: .infinity, minHeight: controlHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 16)
             }
-            .buttonStyle(.plain)
         }
-        .padding(.grid(4))
-        .background(Color.featurePortalCardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(Color.featurePortalBorder.opacity(0.5), lineWidth: 0.5)
-        )
-        .featurePortalCardShadow()
-        .frame(maxWidth: 240)
+    }
+
+    private var headline: some View {
+        Text(message)
+            .font(.headline)
+            .foregroundStyle(.primary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var launcher: some View {
+        FeaturePortal.LauncherButton(action: onTap)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 16)
+                    .onEnded { drag in
+                        if drag.translation.height > 48,
+                           drag.translation.height > abs(drag.translation.width) {
+                            onClose()
+                        }
+                    }
+            )
     }
 }
