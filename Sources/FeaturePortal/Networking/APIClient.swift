@@ -1,4 +1,10 @@
 import Foundation
+import os
+
+// MARK: - Logging
+/// Redacting logger for the networking layer (see `FeaturePortalLog`). Never logs
+/// auth headers, request/response bodies, or PII — only `.public`-marked shape data.
+private let log = FeaturePortalLog.networking
 
 // MARK: - Helper Types
 private struct Empty: Encodable {}
@@ -48,13 +54,9 @@ actor APIClient {
     
     // MARK: - Feature Requests
     func fetchFeatureRequests() async throws -> [FeatureWishResponse] {
-        print("Starting fetchFeatureRequests")
         try await ensureUserId()
-        print("UserId ensured")
         let url = Constants.API.baseAPIURL.appending(path: "feature-wishes")
-        print("URL created: \(url)")
         let response: APIResponse<[FeatureWishResponse]> = try await get(url)
-        print("Got response: \(response)")
         return response.data
     }
     
@@ -66,49 +68,56 @@ actor APIClient {
     
     func toggleVote(for requestId: String) async throws -> FeatureWishResponse {
         try await ensureUserId()
-        let url = Constants.API.baseAPIURL.appending(path: "feature-wishes/\(requestId)/upvote")
+        let id = try PathSegment(requestId)
+        let url = Constants.API.baseAPIURL.appending(path: "feature-wishes/\(id.rawValue)/upvote")
         return try await post(url, body: Empty())
     }
-    
+
     func addComment(_ comment: CommentRequest, to requestId: String) async throws -> FeatureWishComment {
         try await ensureUserId()
-        let url = Constants.API.baseAPIURL.appending(path: "feature-wishes/\(requestId)/comments")
-        
+        let id = try PathSegment(requestId)
+        let url = Constants.API.baseAPIURL.appending(path: "feature-wishes/\(id.rawValue)/comments")
+
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try encoder.encode(comment)
         try await addAuthHeader(to: &request)
-        
+
         let (data, response) = try await session.data(for: request)
-        
+
         guard let httpResponse = response as? HTTPURLResponse else {
             throw APIError.invalidResponse
         }
-        
+
         guard 200...299 ~= httpResponse.statusCode else {
             throw APIError.serverError(httpResponse.statusCode)
         }
-        
+
         let apiResponse = try decoder.decode(APIResponse<FeatureWishComment>.self, from: data)
         return apiResponse.data
     }
-    
+
     func fetchComments(for requestId: String) async throws -> [FeatureWishComment] {
         try await ensureUserId()
-        let url = Constants.API.baseAPIURL.appending(path: "feature-wishes/\(requestId)/comments")
+        let id = try PathSegment(requestId)
+        let url = Constants.API.baseAPIURL.appending(path: "feature-wishes/\(id.rawValue)/comments")
         let response: APIResponse<[FeatureWishComment]> = try await get(url)
         return response.data
     }
 
     // MARK: - Analytics
     func trackView(for featureWishId: String) {
+        // Validate the id before spinning up the detached task; a malformed
+        // server id is dropped rather than interpolated into the request path.
+        guard let id = try? PathSegment(featureWishId) else { return }
+
         // Fire and forget - don't block UI on view tracking
         Task.detached(priority: .background) { [session] in
             let apiKey = await FeaturePortal.apiKey
             guard !apiKey.isEmpty else { return }
 
-            let url = Constants.API.baseAPIURL.appending(path: "feature-wishes/\(featureWishId)/view")
+            let url = Constants.API.baseAPIURL.appending(path: "feature-wishes/\(id.rawValue)/view")
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
             request.setValue(apiKey, forHTTPHeaderField: "X-API-KEY")
@@ -141,27 +150,28 @@ actor APIClient {
     }
     
     private func get<T: Decodable>(_ url: URL) async throws -> T {
-        print("Starting GET request to \(url)")
         var request = URLRequest(url: url)
         try await addAuthHeader(to: &request)
-        print("Headers added: \(request.allHTTPHeaderFields ?? [:])")
-        
+
         let (data, response) = try await session.data(for: request)
-        print("Got response with status: \((response as? HTTPURLResponse)?.statusCode ?? -1)")
-        print("Response data: \(String(data: data, encoding: .utf8) ?? "nil")")
-        
+
         guard let httpResponse = response as? HTTPURLResponse else {
             throw APIError.invalidResponse
         }
-        
+
+        // Log only the non-sensitive shape of the exchange. The URL path and status
+        // are marked `.public`; the body/headers are never logged (they carry PII
+        // and the API key). This keeps release logs free of secrets.
+        log.debug("GET \(url.path, privacy: .public) -> \(httpResponse.statusCode, privacy: .public)")
+
         guard 200...299 ~= httpResponse.statusCode else {
             throw APIError.serverError(httpResponse.statusCode)
         }
-        
+
         do {
             return try decoder.decode(T.self, from: data)
         } catch {
-            print("Decoding error: \(error)")
+            log.error("Decoding failed for GET \(url.path, privacy: .public)")
             throw APIError.decodingError(error)
         }
     }
@@ -187,7 +197,7 @@ actor APIClient {
             let apiResponse = try decoder.decode(APIResponse<T>.self, from: data)
             return apiResponse.data
         } catch {
-            print("Decoding error: \(error)")
+            log.error("Decoding failed for POST \(url.path, privacy: .public)")
             throw APIError.decodingError(error)
         }
     }
