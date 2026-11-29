@@ -33,16 +33,16 @@ Add FeaturePortal to your project using Swift Package Manager:
 1. In Xcode, select **File → Add Package Dependencies...**
 2. Enter the repository URL:
    ```
-   https://github.com/FeaturePortal/featureportal-ios.git
+   https://github.com/FeaturePortal/FeaturePortal.git
    ```
-3. Select the version rule (recommended: **Up to Next Major Version** with `1.0.0`)
+3. Choose **Up to Next Major Version** starting at `1.2.0`.
 4. Click **Add Package**
 
 Alternatively, add it to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/FeaturePortal/featureportal-ios.git", from: "1.0.0")
+    .package(url: "https://github.com/FeaturePortal/FeaturePortal.git", from: "1.2.0")
 ]
 ```
 
